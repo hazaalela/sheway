@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SheWay — Şehir senin, yol senin.</title>
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/landing.css" />
+</head>
+
+<body>
+
+  <header class="navbar-wrapper">
+    <nav class="navbar container" aria-label="Ana Menü">
+      <a href="index.html" class="brand-logo">SheWay</a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#ana-sayfa">Ana Sayfa</a></li>
+        <li><a href="#nasil-calisir">Nasıl Çalışır?</a></li>
+        <li><a href="#harita-onizleme">Güvenli Rota</a></li>
+        <li><a href="#ozellikler">Özellikler</a></li>
+        <li><a href="#hakkimizda">Hakkımızda</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <a href="auth.html?mode=login" class="btn btn-secondary">Giriş Yap</a>
+        <a href="auth.html?mode=register" class="btn btn-primary">Ücretsiz Hesap Oluştur</a>
+      </div>
+
+      <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Menüyü Aç">☰</button>
+    </nav>
+  </header>
+
+  <main id="ana-sayfa">
+    <section class="hero-section container">
+      <div class="hero-content">
+        <span class="eyebrow">ŞEHİR SENİN, YOL SENİN</span>
+        <h1 class="hero-title">Şehrin ritmi senin,<br>yolun güvenli.</h1>
+        <p class="hero-desc">
+          Şehrini özgürce keşfet. Güvenli rotaları keşfet, çevrendeki güvenli noktaları bul ve yolculuğunu kontrol
+          altında tut.
+        </p>
+        <div class="hero-cta-group">
+          <a href="auth.html?mode=register" class="btn btn-primary">Güvenliğini Keşfet →</a>
+          <a href="#nasil-calisir" class="btn btn-secondary">Nasıl Çalışır?</a>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="hero-image-frame">
+          <img src="https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80"
+            alt="Akşam saatlerinde modern şehir caddesinde yürüyen kadın" class="hero-photo" />
+          <div class="hero-floating-card">
+            <div class="floating-row">
+              <span class="floating-label">Güvenli rota</span>
+              <span class="status-dot"></span>
+            </div>
+            <div class="floating-metric">
+              <span class="badge-green">3 güvenli nokta</span>
+            </div>
+            <div class="floating-sub">Yolculuk süresi: <strong>14 dk</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ozellikler" class="features-section">
+      <div class="container">
+        <span class="eyebrow">GÜVENLİĞİN İÇİN TASARLANDI</span>
+        <h2 class="section-title">Güvende hissetmek, bir ayrıcalık değil.</h2>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" />
+                <path d="M9 3v15M15 6v15" />
+              </svg>
+            </div>
+            <h3>Güvenli Rotalar</h3>
+            <p>Yolculuğun için daha güvenli güzergâhları keşfet.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M12 21s-7-5.686-7-11a7 7 0 1114 0c0 5.314-7 11-7 11z" />
+                <circle cx="12" cy="10" r="2.5" />
+              </svg>
+            </div>
+            <h3>Güvenli Noktalar</h3>
+            <p>Çevrendeki destek alabileceğin noktaları kolayca bul.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="M12 8v4M12 16h.01" />
+              </svg>
+            </div>
+            <h3>Acil Destek</h3>
+            <p>İhtiyaç duyduğunda acil durum desteğine hızlıca ulaş.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="nasil-calisir" class="how-section container">
+      <span class="eyebrow">NASIL ÇALIŞIR?</span>
+      <h2 class="section-title">Üç adımda planlı ve kontrollü yolculuk.</h2>
+
+      <div class="steps-grid">
+        <div class="step-item">
+          <span class="step-number">01</span>
+          <div class="step-line"></div>
+          <h3>Konumunu Belirle</h3>
+          <p>Bulunduğun noktayı ve gitmek istediğin varış adresini harita üzerinde seç.</p>
+        </div>
+
+        <div class="step-item">
+          <span class="step-number">02</span>
+          <div class="step-line"></div>
+          <h3>Rotanı Oluştur</h3>
+          <p>Güzergâh üzerindeki hastaneleri, karakolları, nöbetçi eczaneleri ve açık noktaları incele.</p>
+        </div>
+
+        <div class="step-item">
+          <span class="step-number">03</span>
+          <div class="step-line"></div>
+          <h3>Güvenli Yolculuğuna Başla</h3>
+          <p>Dilediğinde güvenilir kişilerinle konumunu paylaş ve tek dokunuşla acil desteğe eriş.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="harita-onizleme" class="map-preview-section">
+      <div class="container">
+        <div class="map-section-header">
+          <div>
+            <span class="eyebrow">ŞEHİR REHBERİ & NOKTALAR</span>
+            <h2 class="section-title">Çevrendeki kamusal destek noktalarını gör.</h2>
+          </div>
+          <div class="map-filter-pills" id="landingMapFilters">
+            <button class="filter-pill active" data-category="all">Tümü</button>
+            <button class="filter-pill" data-category="hospital">Hastaneler</button>
+            <button class="filter-pill" data-category="police">Karakollar</button>
+            <button class="filter-pill" data-category="pharmacy">Nöbetçi Eczaneler</button>
+            <button class="filter-pill" data-category="business">Açık İşletmeler</button>
+          </div>
+        </div>
+
+        <div class="map-canvas-box">
+          <svg class="stylized-map" viewBox="0 0 1000 440" role="img" aria-label="Şehir noktaları önizleme haritası">
+            <rect width="1000" height="440" fill="#EAE6DD" />
+            <path d="M740,0 C710,140 660,240 590,440 L790,440 C830,270 870,150 910,0 Z" fill="#DCD7CD" />
+            <g stroke="#F8F7F3" stroke-width="5" fill="none">
+              <path d="M80,90 L380,140 L630,110" />
+              <path d="M140,340 L410,260 L610,310" />
+              <path d="M260,30 L310,410" />
+              <path d="M470,40 L430,400" />
+              <path d="M120,210 L650,200" />
+            </g>
+            <path d="M220,315 L295,260 L445,200 L565,130" stroke="#496653" stroke-width="4.5" stroke-linecap="round"
+              stroke-linejoin="round" fill="none" />
+
+            <g class="map-pin" data-type="police" transform="translate(295, 260)">
+              <circle r="13" fill="#252522" />
+              <text y="4" text-anchor="middle" fill="#F8F7F3" font-size="11" font-weight="600">K</text>
+            </g>
+            <g class="map-pin" data-type="pharmacy" transform="translate(445, 200)">
+              <circle r="13" fill="#496653" />
+              <text y="4" text-anchor="middle" fill="#F8F7F3" font-size="11" font-weight="700">E</text>
+            </g>
+            <g class="map-pin" data-type="hospital" transform="translate(565, 130)">
+              <circle r="13" fill="#B65C56" />
+              <text y="4" text-anchor="middle" fill="#F8F7F3" font-size="11" font-weight="700">H</text>
+            </g>
+            <g class="map-pin" data-type="business" transform="translate(360, 142)">
+              <circle r="12" fill="#77766F" />
+              <text y="4" text-anchor="middle" fill="#F8F7F3" font-size="10" font-weight="600">İ</text>
+            </g>
+            <g class="map-pin" data-type="pharmacy" transform="translate(220, 315)">
+              <circle r="13" fill="#496653" />
+              <text y="4" text-anchor="middle" fill="#F8F7F3" font-size="11" font-weight="700">E</text>
+            </g>
+          </svg>
+
+          <div class="map-legend-card">
+            <h4>Harita İşaretleri</h4>
+            <ul>
+              <li><span class="legend-line"></span> Önerilen Rota</li>
+              <li><span class="legend-dot dot-red"></span> Hastane</li>
+              <li><span class="legend-dot dot-charcoal"></span> Karakol</li>
+              <li><span class="legend-dot dot-green"></span> Nöbetçi Eczane</li>
+              <li><span class="legend-dot dot-gray"></span> Açık İşletme</li>
+            </ul>
+          </div>
+
+          <p class="map-disclaimer">
+            *Harita verileri ilgili konum sağlayıcıların kayıtlarına dayanır; noktaların her an açık veya kesin güvenli
+            olduğu garanti edilmez.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-banner">
+      <div class="container cta-inner">
+        <h2>Şehrini keşfetmekten vazgeçme.</h2>
+        <p>Güvenli yolculuk için ilk adımını bugün at.</p>
+        <a href="auth.html?mode=register" class="btn btn-ivory">Hemen Katıl</a>
+      </div>
+    </section>
+  </main>
+
+  <footer id="hakkimizda" class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <span class="brand-logo">SheWay</span>
+        <p>Şehir senin, yol senin. Kadınların kent içi yolculuklarında bilinçli ve planlı hareket etmesini destekleyen
+          platform.</p>
+      </div>
+
+      <div class="footer-links">
+        <a href="#hakkimizda">Hakkımızda</a>
+        <a href="mailto:iletisim@sheway.app">İletişim</a>
+        <a href="#">Gizlilik Politikası</a>
+        <a href="#">Kullanım Koşulları</a>
+      </div>
+
+      <div class="footer-socials" aria-label="Sosyal Medya">
+        <a href="#" aria-label="Instagram">IG</a>
+        <a href="#" aria-label="X">X</a>
+        <a href="#" aria-label="LinkedIn">IN</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© 2026 SheWay. Tüm hakları saklıdır.</span>
+    </div>
+  </footer>
+
+  <script src="js/landing.js"></script>
+</body>
+
+</html>

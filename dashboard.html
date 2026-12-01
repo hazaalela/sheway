@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SheWay — Uygulama Paneli</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/dashboard.css" />
+</head>
+
+<body>
+    <div class="app-shell">
+        <!-- SOL YAN MENÜ -->
+        <aside class="sidebar">
+            <div>
+                <div class="sidebar-brand">
+                    <a href="index.html" class="brand-logo">SheWay</a>
+                </div>
+                <ul class="sidebar-nav">
+                    <li><button type="button" class="nav-item-btn active" data-view="overview">Genel Bakış</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="map">Harita</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="route">Güvenli Rota</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="messages">Mesajlar <span
+                                class="nav-badge">1</span></button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="friends">Arkadaşlarım</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="contacts">Kişilerim</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="emergency"
+                            style="color:var(--status-red);">Acil Durum</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="fakecall">Sahte Arama</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="profile">Profilim</button></li>
+                    <li><button type="button" class="nav-item-btn" data-view="settings">Ayarlar</button></li>
+                </ul>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="profile-mini" data-view="profile">
+                    <div class="avatar-circle">H</div>
+                    <div>
+                        <span class="profile-mini-name">Hazal</span>
+                        <span class="profile-mini-sub">@hazal_ela</span>
+                    </div>
+                </div>
+                <button type="button" class="icon-btn" data-view="settings" title="Ayarlar">⚙</button>
+            </div>
+        </aside>
+
+        <!-- ANA ÇALIŞMA ALANI -->
+        <div class="main-workspace">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <span>Konum: <strong>İstanbul</strong></span>
+                    <span id="liveClock">29 Kasım</span>
+                </div>
+                <div class="topbar-right">
+                    <button type="button" class="icon-btn" data-view="messages">Bildirimler</button>
+                    <button type="button" class="btn btn-danger" style="padding:0.45rem 0.9rem;font-size:0.82rem;"
+                        data-view="emergency">YARDIM ET</button>
+                </div>
+            </header>
+
+            <main class="content-container">
+                <!-- 1. GENEL BAKIŞ & YENİLENMİŞ HARİTA -->
+                <section class="view-section active" id="view-overview">
+                    <div class="view-header">
+                        <div>
+                            <h1>Merhaba, Hazal.</h1>
+                            <p>Bugün nereye gitmek istersin?</p>
+                        </div>
+                    </div>
+
+                    <div class="search-destination-bar">
+                        <input type="text" class="input-field" placeholder="Nereye gitmek istiyorsun?" />
+                        <button type="button" class="btn btn-primary" data-view="route">Rota Göster</button>
+                    </div>
+
+                    <div class="category-bar">
+                        <button type="button" class="cat-chip active" data-cat="all">Tümü</button>
+                        <button type="button" class="cat-chip" data-cat="hospital"><span
+                                class="cat-dot dot-hospital"></span>Hastaneler</button>
+                        <button type="button" class="cat-chip" data-cat="police"><span
+                                class="cat-dot dot-police"></span>Karakollar</button>
+                        <button type="button" class="cat-chip" data-cat="pharmacy"><span
+                                class="cat-dot dot-pharmacy"></span>Nöbetçi Eczaneler</button>
+                        <button type="button" class="cat-chip" data-cat="mosque"><span
+                                class="cat-dot dot-mosque"></span>Camiler</button>
+                        <button type="button" class="cat-chip" data-cat="business"><span
+                                class="cat-dot dot-business"></span>Açık İşletmeler</button>
+                    </div>
+
+                    <div class="map-dashboard-grid">
+                        <div class="map-box">
+                            <svg class="dash-map-svg" viewBox="0 0 800 410" role="img"
+                                aria-label="SheWay Harita Görünümü">
+                                <rect width="800" height="410" fill="#EAE6DD" />
+                                <path d="M580,0 C555,130 515,240 460,410 L640,410 C680,250 715,130 745,0 Z"
+                                    fill="#DCD7CD" />
+                                <g stroke="#F8F7F3" stroke-width="5" fill="none">
+                                    <path d="M70,80 L340,120 L540,95" />
+                                    <path d="M110,320 L360,245 L520,295" />
+                                    <path d="M220,20 L265,390" />
+                                    <path d="M405,30 L375,380" />
+                                </g>
+                                <path d="M185,295 L255,240 L385,185 L495,120" stroke="#496653" stroke-width="4.5"
+                                    fill="none" />
+
+                                <g class="location-pin-group" data-cat="hospital" data-key="hospital"
+                                    transform="translate(495, 120)">
+                                    <circle r="13" fill="#B65C56" /><text y="4" text-anchor="middle" fill="#FFF"
+                                        font-size="11" font-weight="700">H</text>
+                                </g>
+                                <g class="location-pin-group" data-cat="police" data-key="police"
+                                    transform="translate(255, 240)">
+                                    <circle r="13" fill="#252522" /><text y="4" text-anchor="middle" fill="#FFF"
+                                        font-size="11" font-weight="700">P</text>
+                                </g>
+                                <g class="location-pin-group" data-cat="pharmacy" data-key="pharmacy"
+                                    transform="translate(385, 185)">
+                                    <circle r="13" fill="#496653" /><text y="4" text-anchor="middle" fill="#FFF"
+                                        font-size="11" font-weight="700">E</text>
+                                </g>
+                                <g class="location-pin-group" data-cat="mosque" data-key="mosque"
+                                    transform="translate(310, 145)">
+                                    <circle r="12" fill="#B39A76" /><text y="4" text-anchor="middle" fill="#FFF"
+                                        font-size="10" font-weight="700">C</text>
+                                </g>
+                                <g class="location-pin-group" data-cat="business" data-key="business"
+                                    transform="translate(185, 295)">
+                                    <circle r="12" fill="#77766F" /><text y="4" text-anchor="middle" fill="#FFF"
+                                        font-size="10" font-weight="700">İ</text>
+                                </g>
+                            </svg>
+                            <div class="map-zoom-controls">
+                                <button type="button" class="map-ctrl-btn">+</button>
+                                <button type="button" class="map-ctrl-btn">−</button>
+                            </div>
+                        </div>
+
+                        <!-- NOKTA DETAY KARTI -->
+                        <div class="surface-card">
+                            <span class="eyebrow">NOKTA DETAYI</span>
+                            <h3 id="detailName" style="font-size:1.55rem;margin-bottom:0.35rem;">Gümüşsuyu Nöbetçi
+                                Eczanesi</h3>
+                            <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.9rem;">
+                                <span id="detailCategory" style="font-size:0.84rem;color:var(--text-secondary);">Nöbetçi
+                                    Eczane</span>
+                                <span id="detailStatus" class="status-tag tag-open">Doğrulanmış Nöbetçi</span>
+                            </div>
+                            <p id="detailAddress" style="font-size:0.88rem;color:var(--text-secondary);">Sıraselviler
+                                Cad. No:42, Beyoğlu</p>
+                            <p id="detailDistance" style="font-size:0.88rem;margin:0.3rem 0;">350 m • Yürüyüş (5 dk)</p>
+                            <p id="detailPhone"
+                                style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:1.1rem;">0 (212) 244
+                                00 00</p>
+
+                            <div style="display:flex;flex-direction:column;gap:0.5rem;">
+                                <button type="button" class="btn btn-primary" data-view="route">Yol Tarifi Al</button>
+                                <button type="button" class="btn btn-secondary" data-view="map">Konumu
+                                    Görüntüle</button>
+                                <button type="button" class="btn btn-secondary">Favorilere Ekle</button>
+                            </div>
+
+                            <div class="privacy-callout">
+                                Açık/kapalı durumu ve nöbet kayıtları ilgili sağlayıcı verilerine dayanır; noktaların
+                                kesin güvenli olduğu garanti edilmez.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. HARİTA SEKMESİ -->
+                <section class="view-section" id="view-map">
+                    <div class="view-header">
+                        <div>
+                            <h1>Yenilenmiş Harita</h1>
+                            <p>Öncelik sırasına göre kamusal destek ve açık noktaları filtrele.</p>
+                        </div>
+                    </div>
+                    <div class="surface-card">
+                        <ul class="point-list">
+                            <li class="point-item" data-key="hospital"><span><strong>1. Öncelik — Hastaneler:</strong>
+                                    Taksim Eğitim ve Araştırma Hastanesi</span><span
+                                    class="status-tag tag-open">Kayıtlı</span></li>
+                            <li class="point-item" data-key="police"><span><strong>2. Öncelik — Karakollar:</strong>
+                                    Beyoğlu Emniyet Noktası</span><span class="status-tag tag-open">Kayıtlı</span></li>
+                            <li class="point-item" data-key="pharmacy"><span><strong>3. Öncelik — Nöbetçi
+                                        Eczaneler:</strong> Gümüşsuyu Nöbetçi Eczanesi</span><span
+                                    class="status-tag tag-open">Nöbetçi</span></li>
+                            <li class="point-item" data-key="mosque"><span><strong>4. Öncelik — Camiler:</strong>
+                                    Cihangir Camii</span><span class="status-tag tag-unknown">Açıklık Bilgisi Yok</span>
+                            </li>
+                            <li class="point-item" data-key="business"><span><strong>5. Öncelik — Açık
+                                        İşletmeler:</strong> Cadde İşletme Noktası</span><span
+                                    class="status-tag tag-open">Açık</span></li>
+                        </ul>
+                    </div>
+                </section>
+
+                <!-- 3. GÜVENLİ ROTA & KARŞILAŞTIRMA -->
+                <section class="view-section" id="view-route">
+                    <div class="view-header">
+                        <div>
+                            <h1>Güvenli Rota Seçimi</h1>
+                            <p>Tahmini süre, mesafe ve güzergâh üzerindeki kamusal noktaları karşılaştır.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="surface-card">
+                            <div class="route-option-card selected"
+                                data-summary="Önerilen Güzergâh • 14 dk • 1.1 km • 3 kamusal nokta">
+                                <div class="route-meta-row"><span>Önerilen Rota</span><span>14 dk • 1.1 km</span></div>
+                                <p style="font-size:0.84rem;color:var(--text-secondary);">Ana caddeler boyunca nöbetçi
+                                    eczane ve karakol yakınından geçer.</p>
+                            </div>
+
+                            <div class="route-option-card"
+                                data-summary="Alternatif Güzergâh • 11 dk • 0.9 km • 1 kamusal nokta">
+                                <div class="route-meta-row"><span>Alternatif Rota</span><span>11 dk • 0.9 km</span>
+                                </div>
+                                <p style="font-size:0.84rem;color:var(--text-secondary);">Daha kısa mesafeli güzergâh
+                                    seçeneği.</p>
+                            </div>
+
+                            <div class="privacy-callout">
+                                Seçili rota: <strong id="selectedRouteSummary">Önerilen Güzergâh • 14 dk • 1.1 km • 3
+                                    kamusal nokta</strong>. Rota önerileri bilgilendirme amaçlıdır.
+                            </div>
+                        </div>
+
+                        <div class="surface-card">
+                            <h3>Güzergâh Üzerindeki Noktalar</h3>
+                            <ul class="point-list">
+                                <li class="point-item"><span>Gümüşsuyu Nöbetçi Eczanesi</span><span
+                                        class="status-tag tag-open">Açık</span></li>
+                                <li class="point-item"><span>Beyoğlu Emniyet Noktası</span><span
+                                        class="status-tag tag-open">Karakol</span></li>
+                                <li class="point-item"><span>Cihangir Camii</span><span
+                                        class="status-tag tag-unknown">Bilinmiyor</span></li>
+                            </ul>
+                            <button type="button" class="btn btn-primary" style="width:100%;">Rotayı Başlat</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. MESAJLAR (DM) -->
+                <section class="view-section" id="view-messages">
+                    <div class="view-header">
+                        <div>
+                            <h1>Mesajlar</h1>
+                            <p>SheWay arkadaşlarınla özel mesajlaş.</p>
+                        </div>
+                    </div>
+
+                    <div class="tabs-bar">
+                        <button type="button" class="tab-btn active">Mesajlarım</button>
+                        <button type="button" class="tab-btn" data-view="friends">Yeni Mesaj</button>
+                        <button type="button" class="tab-btn" data-view="friends">Kullanıcı Ara</button>
+                        <button type="button" class="tab-btn" data-view="friends">Arkadaşlık İstekleri</button>
+                        <button type="button" class="tab-btn" data-view="friends">Arkadaşlarım</button>
+                    </div>
+
+                    <div class="chat-layout">
+                        <div class="surface-card">
+                            <input type="text" class="input-field" placeholder="Sohbetlerde ara..."
+                                style="margin-bottom:0.85rem;" />
+                            <div class="conversation-item active">
+                                <div>
+                                    <strong>Rabia Çakır</strong>
+                                    <div style="font-size:0.8rem;color:var(--text-secondary);">@rabia_c • Rotayı
+                                        paylaştım</div>
+                                </div>
+                                <span class="nav-badge">1</span>
+                            </div>
+                            <div class="conversation-item">
+                                <div>
+                                    <strong>Azra</strong>
+                                    <div style="font-size:0.8rem;color:var(--text-secondary);">@azra_k • Yarın görüşürüz
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="surface-card chat-window">
+                            <div class="chat-header">
+                                <div>
+                                    <strong>Rabia Çakır</strong>
+                                    <div style="font-size:0.8rem;color:var(--status-green);">@rabia_c • Çevrimiçi (İzin
+                                        Verildi)</div>
+                                </div>
+                                <div style="display:flex;gap:0.4rem;">
+                                    <button type="button" class="btn btn-secondary"
+                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Mesajı Sil</button>
+                                    <button type="button" class="btn btn-secondary"
+                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Sohbeti Sil</button>
+                                    <button type="button" class="btn btn-secondary"
+                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Engelle</button>
+                                    <button type="button" class="btn btn-secondary"
+                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Bildir</button>
+                                </div>
+                            </div>
+
+                            <div class="chat-messages" id="chatMessages">
+                                <div class="bubble incoming">
+                                    Kütüphaneden çıkınca haber ver lütfen.
+                                    <span class="bubble-meta">21:10 • Görüldü</span>
+                                </div>
+                                <div class="bubble outgoing">
+                                    Çıktım, rotayı açtım bile.
+                                    <span class="bubble-meta">21:12 • Okundu</span>
+                                </div>
+                            </div>
+
+                            <form class="chat-compose" id="chatForm">
+                                <button type="button" class="icon-btn" title="Emoji">☺</button>
+                                <button type="button" class="icon-btn" title="Dosya Ekle">+</button>
+                                <input type="text" id="chatInput" class="input-field" placeholder="Mesaj yaz..." />
+                                <button type="submit" class="btn btn-primary">Gönder</button>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5. ARKADAŞLARIM & KULLANICI ARA -->
+                <section class="view-section" id="view-friends">
+                    <div class="view-header">
+                        <div>
+                            <h1>Arkadaşlarım</h1>
+                            <p>Kullanıcı adıyla SheWay üyelerini bul ve bağlantılarını yönet.</p>
+                        </div>
+                    </div>
+
+                    <div class="tabs-bar">
+                        <button type="button" class="tab-btn active">Arkadaşlarım</button>
+                        <button type="button" class="tab-btn">Yeni Arkadaş Ekle</button>
+                        <button type="button" class="tab-btn">Gelen İstekler</button>
+                        <button type="button" class="tab-btn">Gönderilen İstekler</button>
+                        <button type="button" class="tab-btn">Engellenen Kullanıcılar</button>
+                    </div>
+
+                    <div class="surface-card" style="margin-bottom:1.25rem;">
+                        <label class="field-label">Kullanıcı Adı ile Ara</label>
+                        <div style="display:flex;gap:0.65rem;">
+                            <input type="text" id="usernameSearchInput" class="input-field" placeholder="@hazal_ela" />
+                            <button type="button" class="btn btn-primary" id="usernameSearchBtn">Ara</button>
+                        </div>
+                        <div id="usernameSearchResult" style="margin-top:1rem;"></div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="surface-card">
+                            <h3>Gelen İstekler</h3>
+                            <div
+                                style="display:flex;justify-content:space-between;align-items:center;margin-top:0.85rem;">
+                                <div>
+                                    <strong>Zeynep Kaya</strong>
+                                    <div style="font-size:0.82rem;color:var(--text-secondary);">@zeynep_k</div>
+                                </div>
+                                <div style="display:flex;gap:0.4rem;">
+                                    <button type="button" class="btn btn-primary"
+                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;">Kabul Et</button>
+                                    <button type="button" class="btn btn-secondary"
+                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;">Reddet</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="surface-card">
+                            <h3>Arkadaşlarım</h3>
+                            <div
+                                style="display:flex;justify-content:space-between;align-items:center;margin-top:0.85rem;">
+                                <div>
+                                    <strong>Rabia Çakır</strong>
+                                    <div style="font-size:0.82rem;color:var(--text-secondary);">@rabia_c • Arkadaş</div>
+                                </div>
+                                <div style="display:flex;gap:0.4rem;">
+                                    <button type="button" class="btn btn-primary"
+                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;"
+                                        data-view="messages">Mesaj</button>
+                                    <button type="button" class="btn btn-secondary"
+                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;">Arkadaşlıktan Çıkar</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="privacy-callout">
+                        SheWay arkadaşları otomatik olarak acil durum kişisi sayılmaz. Güvenilir acil durum kişilerini
+                        ayrı olarak <strong>Kişilerim</strong> bölümünden yönetebilirsin.
+                    </div>
+                </section>
+
+                <!-- 6. KİŞİLERİM (ACİL DURUM KİŞİLERİ) -->
+                <section class="view-section" id="view-contacts">
+                    <div class="view-header">
+                        <div>
+                            <h1>Kişilerim</h1>
+                            <p>İhtiyaç duyduğunda ulaşılmasını istediğin güvenilir acil durum kişilerini yönet.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="surface-card">
+                            <h3>Acil Durum Kişisi Ekle</h3>
+                            <form id="addEmergencyForm" style="margin-top:0.85rem;">
+                                <div class="field-group">
+                                    <label class="field-label">Ad Soyad</label>
+                                    <input type="text" id="emName" class="input-field" required />
+                                </div>
+                                <div class="field-group">
+                                    <label class="field-label">Telefon Numarası</label>
+                                    <input type="tel" id="emPhone" class="input-field" required />
+                                </div>
+                                <div class="field-group">
+                                    <label class="field-label">Yakınlık</label>
+                                    <input type="text" id="emRel" class="input-field"
+                                        placeholder="Anne / Aile / Yakın" />
+                                </div>
+                                <div class="field-group">
+                                    <label class="field-label">Acil Durum Önceliği</label>
+                                    <select id="emPrio" class="select-field">
+                                        <option value="1">1. Öncelik</option>
+                                        <option value="2">2. Öncelik</option>
+                                        <option value="3">3. Öncelik</option>
+                                    </select>
+                                </div>
+                                <button type="submit" class="btn btn-primary" style="width:100%;">Acil Kişi
+                                    Kaydet</button>
+                            </form>
+                        </div>
+
+                        <div class="surface-card">
+                            <h3>Kayıtlı Acil Durum Kişilerim</h3>
+                            <div id="emergencyContactsList" style="margin-top:0.85rem;">
+                                <div class="surface-card" style="margin-bottom:0.75rem;">
+                                    <strong>Meryem Çiçek</strong> <span class="status-tag tag-open">1. Öncelik</span>
+                                    <div style="font-size:0.84rem;color:var(--text-secondary);">Anne • +90 5XX XXX XX XX
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="privacy-callout">
+                                Bir SheWay arkadaşını acil durum kişisi olarak eklemek istediğinde açık onay vermen
+                                gerekir.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 7. ACİL DURUM & SESLİ ACİL DURUM (YARDIM / İMDAT) -->
+                <section class="view-section" id="view-emergency">
+                    <div class="view-header">
+                        <div>
+                            <h1>Acil Destek</h1>
+                            <p>Hızlı erişim, konum paylaşımı ve sesli anahtar kelime algılama.</p>
+                        </div>
+                    </div>
+
+                    <div class="emergency-dark-box" style="margin-bottom:1.5rem;">
+                        <h2>Acil desteğe mi ihtiyacın var?</h2>
+                        <p style="color:#D4D0C7;margin:0.5rem 0 1.25rem;">
+                            Butona bastığında mevcut konumun ve güvenilir kişilerle paylaşım seçenekleri açılır.
+                        </p>
+                        <button type="button" class="sos-trigger-btn" id="triggerSosBtn">YARDIM ET</button>
+
+                        <div id="sosActivePanel"
+                            style="display:none;margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid #3F3E39;">
+                            <h3>Konum Paylaşım Durumu</h3>
+                            <p id="sosCoords" style="margin:0.35rem 0;">Konum alınıyor...</p>
+                            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:1rem;">
+                                <button type="button" class="btn btn-ivory" data-view="contacts">Acil Durum
+                                    Kişilerim</button>
+                                <a href="tel:112" class="btn btn-danger">Acil Arama (112)</a>
+                                <button type="button" class="btn btn-secondary" style="color:#FFF;"
+                                    id="cancelSosBtn">İptal Et</button>
+                            </div>
+                            <p style="font-size:0.8rem;color:#B8B4AC;margin-top:0.85rem;">
+                                Not: Bu arayüz konum ve kişi paylaşım akışını sunar; harici acil servis entegrasyonu
+                                olmadan otomatik çağrı garantisi vermez.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- SESLİ ACİL DURUM ALGILAMA (YARDIM / İMDAT) -->
+                    <div class="surface-card">
+                        <h3>Sesli Acil Durum Algılama</h3>
+                        <p style="font-size:0.88rem;color:var(--text-secondary);margin:0.35rem 0 1rem;">
+                            Yalnızca <strong>"YARDIM"</strong> ve <strong>"İMDAT"</strong> anahtar kelimeleri için
+                            mikrofon izniyle çalışır.
+                        </p>
+
+                        <div style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:center;margin-bottom:1rem;">
+                            <button type="button" class="btn btn-primary" id="startVoiceBtn">Dinlemeyi
+                                Etkinleştir</button>
+                            <button type="button" class="btn btn-secondary" id="stopVoiceBtn">Dinlemeyi Kapat</button>
+                            <button type="button" class="btn btn-secondary" id="simulateKeywordBtn">Algılama Ekranını
+                                Test Et</button>
+                            <span class="status-tag tag-unknown" id="micStatusLabel">Mikrofon Kapalı</span>
+                        </div>
+
+                        <div id="voiceAlertBox" class="emergency-dark-box"
+                            style="display:none;padding:1.25rem;margin-bottom:1rem;">
+                            <h3>Acil Durum Algılandı</h3>
+                            <p style="margin:0.35rem 0;">Algılanan kelime: <strong id="detectedWordText">YARDIM</strong>
+                            </p>
+                            <div style="display:flex;flex-wrap:wrap;gap:0.6rem;margin-top:0.75rem;">
+                                <button type="button" class="btn btn-ivory" data-view="contacts">Acil Kişilere
+                                    Bildir</button>
+                                <a href="tel:112" class="btn btn-danger">Acil Arama</a>
+                                <button type="button" class="btn btn-secondary" style="color:#FFF;"
+                                    onclick="document.getElementById('voiceAlertBox').style.display='none'">Onayla /
+                                    Kapat</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <strong style="font-size:0.85rem;">Algılama Geçmişi</strong>
+                            <ul id="voiceHistoryList"
+                                style="margin-top:0.4rem;padding-left:1.1rem;font-size:0.84rem;color:var(--text-secondary);">
+                                <li>Henüz kayıtlı algılama yok.</li>
+                            </ul>
+                        </div>
+
+                        <div class="privacy-callout">
+                            Mikrofon izni açıkça istendiğinde ve sen etkinleştirdiğinde çalışır. Ses kayıtları kalıcı
+                            olarak saklanmaz ve harici sunuculara yüklenmez; tarayıcı/cihaz desteği gerektirir.
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 8. SAHTE ARAMA -->
+                <section class="view-section" id="view-fakecall">
+                    <div class="view-header">
+                        <div>
+                            <h1>Sahte Arama Ayarları</h1>
+                            <p>Gelen arama ekranını özelleştir ve simüle edilmiş arama başlat.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="surface-card">
+                            <div class="field-group">
+                                <label class="field-label">Arayan Adı</label>
+                                <input type="text" id="fakeCallerName" class="input-field" value="Anne" />
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label">Arayan Fotoğrafı</label>
+                                <input type="text" class="input-field" placeholder="Profil görseli / kişi adı" />
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label">Gelen Arama Gecikmesi (Saniye)</label>
+                                <select id="fakeCallDelay" class="select-field">
+                                    <option value="0">Hemen (0 sn)</option>
+                                    <option value="5">5 saniye</option>
+                                    <option value="15">15 saniye</option>
+                                    <option value="30">30 saniye</option>
+                                </select>
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label">Sahte Arama Süresi</label>
+                                <select class="select-field">
+                                    <option>1 dakika</option>
+                                    <option>2 dakika</option>
+                                    <option>5 dakika</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-primary" style="width:100%;"
+                                id="startFakeCallBtn">Sahte Arama Başlat</button>
+
+                            <div class="privacy-callout">
+                                Bu özellik simüle edilmiş bir arama ekranıdır; gerçek telefon araması değildir ve sesli
+                                anons içermez.
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="fake-call-phone-card" id="incomingCallBox" style="display:none;">
+                                <span class="eyebrow">GELEN ARAMA</span>
+                                <div class="call-pulse-ring">A</div>
+                                <h3 id="incomingCallerDisplay" style="font-size:1.8rem;">Anne</h3>
+                                <p style="font-size:0.84rem;color:#C7C4BC;margin-bottom:1.25rem;">Simüle Edilmiş Çağrı
+                                </p>
+                                <div style="display:flex;justify-content:center;gap:1rem;">
+                                    <button type="button" class="btn btn-primary"
+                                        style="background-color:var(--status-green);border-color:var(--status-green);"
+                                        id="answerFakeCallBtn">Yanıtla</button>
+                                    <button type="button" class="btn btn-danger" id="declineFakeCallBtn">Reddet</button>
+                                </div>
+                            </div>
+
+                            <div class="fake-call-phone-card" id="activeCallBox" style="display:none;margin-top:1rem;">
+                                <span class="eyebrow">ARAMA DEVAM EDİYOR</span>
+                                <h3 id="activeCallerDisplay" style="font-size:1.8rem;">Anne</h3>
+                                <p id="callDurationTimer" style="font-size:1.1rem;margin:0.75rem 0 1.25rem;">00:00</p>
+                                <button type="button" class="btn btn-danger" id="endFakeCallBtn">Aramayı
+                                    Sonlandır</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 9. PROFİLİM (İSTEĞE BAĞLI KAN GRUBU) -->
+                <section class="view-section" id="view-profile">
+                    <div class="view-header">
+                        <div>
+                            <h1>Profilim</h1>
+                            <p>Hesap bilgilerini ve isteğe bağlı acil durum sağlık detaylarını yönet.</p>
+                        </div>
+                    </div>
+
+                    <div class="surface-card" style="max-width:640px;">
+                        <div class="field-group">
+                            <label class="field-label">Ad Soyad</label>
+                            <input type="text" class="input-field" value="Hazal" />
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label">Kullanıcı Adı</label>
+                            <input type="text" class="input-field" value="@hazal_ela" />
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label">E-posta</label>
+                            <input type="email" class="input-field" value="hazal@sheway.app" />
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label">Telefon Numarası</label>
+                            <input type="tel" class="input-field" value="+90 5XX XXX XX XX" />
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label">Kan Grubu (İsteğe Bağlı)</label>
+                            <select id="bloodTypeSelect" class="select-field">
+                                <option value="">Belirtmek istemiyorum</option>
+                                <option value="A Rh+">A Rh+</option>
+                                <option value="A Rh-">A Rh-</option>
+                                <option value="B Rh+">B Rh+</option>
+                                <option value="B Rh-">B Rh-</option>
+                                <option value="AB Rh+">AB Rh+</option>
+                                <option value="AB Rh-">AB Rh-</option>
+                                <option value="0 Rh+">0 Rh+</option>
+                                <option value="0 Rh-">0 Rh-</option>
+                            </select>
+                        </div>
+
+                        <button type="button" class="btn btn-primary" id="saveProfileBtn">Profili Kaydet</button>
+                        <div id="profileSavedMsg" class="privacy-callout" style="display:none;"></div>
+
+                        <div class="privacy-callout">
+                            Kan grubu hassas sağlık bilgisidir ve zorunlu değildir. Herkese açık profilde gösterilmez;
+                            yalnızca acil durum bağlamında senin açık izninle görünür. Kullanıcı beyanıdır, tıbbi
+                            doğrulama yerine geçmez.
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 10. AYARLAR & GİZLİLİK -->
+                <section class="view-section" id="view-settings">
+                    <div class="view-header">
+                        <div>
+                            <h1>Ayarlar ve Gizlilik</h1>
+                            <p>Bildirim, konum izni, mesaj okundu bilgisi ve gizlilik tercihleri.</p>
+                        </div>
+                    </div>
+
+                    <div class="surface-card" style="max-width:680px;display:flex;flex-direction:column;gap:1rem;">
+                        <label class="toggle-switch"><input type="checkbox" checked /> Bildirim tercihleri aktif</label>
+                        <label class="toggle-switch"><input type="checkbox" checked /> Konum izni açık</label>
+                        <label class="toggle-switch"><input type="checkbox" /> Çevrimiçi durumumu arkadaşlarıma
+                            göster</label>
+                        <label class="toggle-switch"><input type="checkbox" checked /> Okundu bilgisi paylaşımı</label>
+                        <label class="toggle-switch"><input type="checkbox" /> Acil durumda kan grubumu paylaşmaya izin
+                            ver</label>
+
+                        <div
+                            style="padding-top:0.75rem;border-top:1px solid var(--border-soft);display:flex;gap:0.75rem;">
+                            <a href="auth.html?mode=forgot" class="btn btn-secondary">Şifre Değiştir</a>
+                            <a href="index.html" class="btn btn-secondary">Çıkış Yap</a>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- MOBİL ALT NAVİGASYON (390px) -->
+    <nav class="mobile-bottom-nav" aria-label="Mobil Menü">
+        <button type="button" class="mobile-nav-btn active" data-view="overview">Harita</button>
+        <button type="button" class="mobile-nav-btn" data-view="messages">Mesajlar</button>
+        <button type="button" class="mobile-nav-btn" data-view="emergency" style="color:var(--status-red);">YARDIM
+            ET</button>
+        <button type="button" class="mobile-nav-btn" data-view="profile">Profil</button>
+    </nav>
+
+    <script src="js/dashboard.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SheWay — Hesap Girişi ve Kayıt</title>
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/auth.css" />
+</head>
+
+<body class="auth-page">
+
+    <!-- SOL PANEL -->
+    <aside class="auth-visual-side">
+        <a href="index.html" class="brand-logo">SheWay</a>
+        <img src="https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1200&q=80"
+            alt="Şehir silüeti ve akşam ışıkları" class="auth-bg-image" />
+        <div class="auth-overlay-content">
+            <h1>Şehir senin,<br>yol senin.</h1>
+            <p>Kendini güvende hissederek keşfetmeye devam et.</p>
+        </div>
+    </aside>
+
+    <!-- SAĞ FORM PANELİ -->
+    <main class="auth-form-side">
+        <div class="auth-card">
+            <div class="auth-top-bar">
+                <span class="brand-logo">SheWay</span>
+                <a href="index.html" class="back-home-link">← Ana Sayfa</a>
+            </div>
+
+            <div class="auth-switcher" id="authSwitcher">
+                <button type="button" class="switcher-btn active" data-target="login">Giriş Yap</button>
+                <button type="button" class="switcher-btn" data-target="register">Ücretsiz Hesap Oluştur</button>
+            </div>
+
+            <!-- GİRİŞ YAP EKRANI -->
+            <section class="auth-panel active" id="loginPanel">
+                <h2>Tekrar hoş geldin.</h2>
+                <p class="auth-subtitle">Yolculuğuna kaldığın yerden devam et.</p>
+
+                <form id="loginForm" novalidate>
+                    <div class="form-group">
+                        <label for="loginEmail">E-posta adresi</label>
+                        <input type="email" id="loginEmail" class="form-input" placeholder="ornek@sheway.app"
+                            required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="loginPassword">Şifre</label>
+                        <div class="password-wrapper">
+                            <input type="password" id="loginPassword" class="form-input" placeholder="••••••••"
+                                required />
+                            <button type="button" class="toggle-password-btn"
+                                data-target="loginPassword">Göster</button>
+                        </div>
+                    </div>
+
+                    <div class="form-row-between">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="rememberMe" />
+                            <span>Beni Hatırla</span>
+                        </label>
+                        <button type="button" class="link-btn" data-go="forgot">Şifremi Unuttum</button>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary full-width">Giriş Yap</button>
+                    <button type="button" class="btn btn-secondary full-width auth-divider"
+                        onclick="window.location.href='dashboard.html'">
+                        Google ile Devam Et
+                    </button>
+
+                    <div class="feedback-box" id="loginFeedback"></div>
+                </form>
+
+                <p class="auth-footer-note">
+                    Henüz hesabın yok mu?
+                    <button type="button" class="link-btn" data-go="register">Ücretsiz Hesap Oluştur</button>
+                </p>
+            </section>
+
+            <!-- ÜCRETSİZ HESAP OLUŞTUR EKRANI -->
+            <section class="auth-panel" id="registerPanel">
+                <h2>SheWay'e Katıl.</h2>
+                <p class="auth-subtitle">Şehrini daha özgür ve bilinçli keşfetmek için hesabını oluştur.</p>
+
+                <form id="registerForm" novalidate>
+                    <div class="form-group">
+                        <label for="regName">Ad Soyad</label>
+                        <input type="text" id="regName" class="form-input" placeholder="Hazal Yılmaz" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="regEmail">E-posta Adresi</label>
+                        <input type="email" id="regEmail" class="form-input" placeholder="ornek@sheway.app" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="regPhone">Telefon Numarası</label>
+                        <input type="tel" id="regPhone" class="form-input" placeholder="+90 5XX XXX XX XX" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="regPassword">Şifre</label>
+                        <div class="password-wrapper">
+                            <input type="password" id="regPassword" class="form-input" placeholder="En az 6 karakter"
+                                required />
+                            <button type="button" class="toggle-password-btn" data-target="regPassword">Göster</button>
+                        </div>
+                        <div class="strength-meter">
+                            <div class="strength-bar" id="passwordStrengthBar"></div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="regPasswordConfirm">Şifre Tekrarı</label>
+                        <input type="password" id="regPasswordConfirm" class="form-input"
+                            placeholder="Şifreni tekrar gir" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="acceptTerms" required />
+                            <span>
+                                <a href="#" class="link-btn">Kullanım koşullarını</a> ve
+                                <a href="#" class="link-btn">gizlilik politikasını</a> kabul et.
+                            </span>
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary full-width">Hesap Oluştur</button>
+                    <button type="button" class="btn btn-secondary full-width auth-divider"
+                        onclick="window.location.href='dashboard.html'">
+                        Google ile Kayıt Ol
+                    </button>
+
+                    <div class="feedback-box" id="registerFeedback"></div>
+                </form>
+
+                <p class="auth-footer-note">
+                    Zaten hesabın var mı?
+                    <button type="button" class="link-btn" data-go="login">Giriş Yap</button>
+                </p>
+            </section>
+
+            <!-- ŞİFREMİ UNUTTUM EKRANI -->
+            <section class="auth-panel" id="forgotPanel">
+                <div id="forgotFormWrap">
+                    <h2>Şifreni mi unuttun?</h2>
+                    <p class="auth-subtitle">E-posta adresini gir. Şifreni yenilemen için sana bir bağlantı gönderelim.
+                    </p>
+
+                    <form id="forgotForm" novalidate>
+                        <div class="form-group">
+                            <label for="forgotEmail">E-posta adresi</label>
+                            <input type="email" id="forgotEmail" class="form-input" placeholder="ornek@sheway.app"
+                                required />
+                        </div>
+
+                        <button type="submit" class="btn btn-primary full-width">Şifre Yenileme Bağlantısı
+                            Gönder</button>
+                        <div class="feedback-box" id="forgotFeedback"></div>
+                    </form>
+
+                    <p class="auth-footer-note">
+                        <button type="button" class="link-btn" data-go="login">← Giriş ekranına dön</button>
+                    </p>
+                </div>
+
+                <div class="reset-success-box" id="resetSuccessBox">
+                    <div class="reset-check-circle">✓</div>
+                    <h3>Bağlantı gönderildi.</h3>
+                    <p class="auth-subtitle">Şifre yenileme talimatlarını e-posta adresine gönderdik. Gelen kutunu
+                        kontrol et.</p>
+                    <button type="button" class="btn btn-primary full-width" id="returnToLoginFromSuccess">Giriş
+                        Ekranına Dön</button>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script src="js/auth.js"></script>
+</body>
+
+</html>
