@@ -25,7 +25,12 @@ async function send(path, { method = 'GET', body, cookie } = {}) {
 }
 
 async function parse(response, expected, label) {
-  assert.equal(response.status, expected, `${label}: beklenen HTTP ${expected}, gelen ${response.status}`);
+  if (response.status !== expected) {
+    const body = await response.json().catch(() => ({}));
+    assert.equal(response.status, expected,
+      `${label}: beklenen HTTP ${expected}, gelen ${response.status}${body.error ? ` (${body.error})` : ''}`);
+    return body;
+  }
   return response.json().catch(() => ({}));
 }
 
@@ -97,10 +102,34 @@ async function run() {
     assert.ok((await parse(listA, 200, 'Arkadaş listesini doğrulama')).friendships
       .some((item) => item.status === 'accepted'));
 
+    const firstMessageText = `Gerçek mesaj ${suffix}`;
+    const firstMessage = await parse(await send('/api/messages', {
+      method: 'POST', cookie: cookieA,
+      body: { recipientUsername: accountB.username, messageText: firstMessageText }
+    }), 201, 'Gerçek arkadaş mesajı gönderme');
+    const conversationsA = (await parse(await send('/api/conversations', { cookie: cookieA }), 200,
+      'Gönderen sohbetlerini listeleme')).conversations;
+    assert.equal(conversationsA.length, 1, 'Yalnızca gerçekten mesajlaşılmış sohbet görünmeli.');
+    assert.equal(conversationsA[0].lastMessage, firstMessageText);
+    assert.equal(conversationsA[0].otherUsername, accountB.username);
+    const messagesB = (await parse(await send(`/api/conversations/${firstMessage.conversationId}/messages`, {
+      cookie: cookieB
+    }), 200, 'Alıcı sohbet mesajlarını okuma')).messages;
+    assert.equal(messagesB.length, 1);
+    assert.equal(messagesB[0].messageText, firstMessageText);
+    assert.equal(messagesB[0].senderId, firstMessage.message.senderId);
+    assert.equal((await parse(await send('/api/conversations', { cookie: cookieB }), 200,
+      'Alıcı sohbetlerini listeleme')).conversations[0].unreadCount, 0,
+    'Sohbet açılınca gelen mesaj okunmuş işaretlenmeli.');
+
     await parse(await send(`/api/friendships/${incoming.friendshipId}`, {
       method: 'DELETE', cookie: cookieA
     }), 200, 'Arkadaşlıktan çıkarma');
     await parse(await send('/api/friendships', { cookie: cookieA }), 200, 'Silme sonrası arkadaş listesini okuma');
+    await parse(await send('/api/messages', {
+      method: 'POST', cookie: cookieA,
+      body: { recipientUsername: accountB.username, messageText: 'Arkadaşlıktan sonra engellenmeli' }
+    }), 403, 'Arkadaş olmayan kullanıcıya mesajı engelleme');
 
     await parse(await send('/api/friendships', {
       method: 'POST', cookie: cookieA, body: { username: accountB.username }
@@ -134,7 +163,7 @@ async function run() {
       method: 'DELETE', cookie: cookieA
     }), 200, 'Acil durum kişisini silme');
 
-    console.log('Kullanıcı arama, istek gönderme/kabul, arkadaş silme ve hesaplara özel acil durum kişisi işlemleri başarılı.');
+    console.log('Arkadaşlık kontrolleri, kalıcı özel mesajlaşma, okundu bilgisi ve acil durum kişisi işlemleri başarılı.');
   } finally {
     if (createdA) {
       await pool.request().input('email', sql.NVarChar(254), accountA.email)

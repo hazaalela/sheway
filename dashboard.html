@@ -24,7 +24,7 @@
                     <li><button type="button" class="nav-item-btn" data-view="map">Harita</button></li>
                     <li><button type="button" class="nav-item-btn" data-view="route">Güvenli Rota</button></li>
                     <li><button type="button" class="nav-item-btn" data-view="messages">Mesajlar <span
-                                class="nav-badge">1</span></button></li>
+                                class="nav-badge" id="unreadMessageBadge" hidden></span></button></li>
                     <li><button type="button" class="nav-item-btn" data-view="friends">Arkadaşlarım</button></li>
                     <li><button type="button" class="nav-item-btn" data-view="contacts">Kişilerim</button></li>
                     <li><button type="button" class="nav-item-btn" data-view="emergency"
@@ -179,67 +179,38 @@
                     <div class="tabs-bar">
                         <button type="button" class="tab-btn active">Mesajlarım</button>
                         <button type="button" class="tab-btn" data-view="friends">Yeni Mesaj</button>
-                        <button type="button" class="tab-btn" data-view="friends">Kullanıcı Ara</button>
-                        <button type="button" class="tab-btn" data-view="friends">Arkadaşlık İstekleri</button>
                         <button type="button" class="tab-btn" data-view="friends">Arkadaşlarım</button>
                     </div>
 
                     <div class="chat-layout">
                         <div class="surface-card">
-                            <input type="text" class="input-field" placeholder="Sohbetlerde ara..."
+                            <input type="text" class="input-field" id="conversationSearchInput"
+                                placeholder="Sohbetlerde ara..."
                                 style="margin-bottom:0.85rem;" />
-                            <div class="conversation-item active">
-                                <div>
-                                    <strong>Rabia Çakır</strong>
-                                    <div style="font-size:0.8rem;color:var(--text-secondary);">@rabia_c • Rotayı
-                                        paylaştım</div>
-                                </div>
-                                <span class="nav-badge">1</span>
-                            </div>
-                            <div class="conversation-item">
-                                <div>
-                                    <strong>Azra</strong>
-                                    <div style="font-size:0.8rem;color:var(--text-secondary);">@azra_k • Yarın görüşürüz
-                                    </div>
-                                </div>
+                            <div id="conversationsList" aria-live="polite">
+                                <div class="chat-empty-state">Gerçek mesajlaşmalar burada görünecek.</div>
                             </div>
                         </div>
 
                         <div class="surface-card chat-window">
                             <div class="chat-header">
                                 <div>
-                                    <strong>Rabia Çakır</strong>
-                                    <div style="font-size:0.8rem;color:var(--status-green);">@rabia_c • Çevrimiçi (İzin
-                                        Verildi)</div>
-                                </div>
-                                <div style="display:flex;gap:0.4rem;">
-                                    <button type="button" class="btn btn-secondary"
-                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Mesajı Sil</button>
-                                    <button type="button" class="btn btn-secondary"
-                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Sohbeti Sil</button>
-                                    <button type="button" class="btn btn-secondary"
-                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Engelle</button>
-                                    <button type="button" class="btn btn-secondary"
-                                        style="padding:0.35rem 0.65rem;font-size:0.78rem;">Bildir</button>
+                                    <strong id="chatPartnerName">Bir sohbet seç</strong>
+                                    <div id="chatPartnerHandle" style="font-size:0.8rem;color:var(--text-secondary);">
+                                        Arkadaşlarından biriyle mesajlaşma başlat.</div>
                                 </div>
                             </div>
 
-                            <div class="chat-messages" id="chatMessages">
-                                <div class="bubble incoming">
-                                    Kütüphaneden çıkınca haber ver lütfen.
-                                    <span class="bubble-meta">21:10 • Görüldü</span>
-                                </div>
-                                <div class="bubble outgoing">
-                                    Çıktım, rotayı açtım bile.
-                                    <span class="bubble-meta">21:12 • Okundu</span>
+                            <div class="chat-messages" id="chatMessages" aria-live="polite">
+                                <div class="chat-empty-state" id="chatEmptyState">
+                                    Henüz bir sohbet seçmedin. Mesaj göndermek için Arkadaşlarım bölümünden bir arkadaş seç.
                                 </div>
                             </div>
 
                             <form class="chat-compose" id="chatForm">
-                                <button type="button" class="icon-btn" title="Emoji">☺</button>
-                                <button type="button" class="icon-btn" title="Dosya Ekle">+</button>
-                                <input type="text" id="chatInput" class="input-field" placeholder="Mesaj yaz..." />
-                                <button type="submit" class="btn btn-primary">Gönder</button>
+                                <input type="text" id="chatInput" class="input-field" placeholder="Mesaj yaz..."
+                                    maxlength="2000" autocomplete="off" disabled />
+                                <button type="submit" class="btn btn-primary" id="chatSendBtn" disabled>Gönder</button>
                             </form>
                         </div>
                     </div>

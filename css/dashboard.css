@@ -571,6 +571,13 @@
     border-color: var(--border-soft);
 }
 
+.conversation-item span:not(.nav-badge) {
+    overflow: hidden;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .chat-window {
     display: flex;
     flex-direction: column;

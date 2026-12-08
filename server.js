@@ -907,6 +907,163 @@ app.delete('/api/friendships/:id', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/conversations', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        SELECT c.conversation_id AS conversationId,
+          CASE WHEN c.user_one_id = @userId THEN c.user_two_id ELSE c.user_one_id END AS otherUserId,
+          otherUser.username AS otherUsername, otherProfile.full_name AS otherFullName,
+          latest.message_text AS lastMessage, latest.sent_at AS lastMessageAt,
+          (SELECT COUNT(1) FROM dbo.messages AS unread
+           WHERE unread.conversation_id = c.conversation_id
+             AND unread.sender_id <> @userId AND unread.read_at IS NULL) AS unreadCount
+        FROM dbo.conversations AS c
+        JOIN dbo.users AS otherUser
+          ON otherUser.user_id = CASE WHEN c.user_one_id = @userId THEN c.user_two_id ELSE c.user_one_id END
+        LEFT JOIN dbo.profiles AS otherProfile ON otherProfile.user_id = otherUser.user_id
+        OUTER APPLY (
+          SELECT TOP (1) m.message_text, m.sent_at, m.message_id
+          FROM dbo.messages AS m
+          WHERE m.conversation_id = c.conversation_id
+          ORDER BY m.sent_at DESC, m.message_id DESC
+        ) AS latest
+        WHERE (c.user_one_id = @userId OR c.user_two_id = @userId)
+          AND latest.message_id IS NOT NULL
+        ORDER BY latest.sent_at DESC, c.conversation_id DESC
+      `);
+    return res.json({ conversations: result.recordset });
+  } catch (error) {
+    console.error('Sohbetler yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Sohbetler yüklenemedi.' });
+  }
+});
+
+app.get('/api/conversations/:id/messages', requireAuth, async (req, res) => {
+  const conversationId = Number(req.params.id);
+  if (!Number.isSafeInteger(conversationId) || conversationId < 1) {
+    return res.status(400).json({ error: 'Geçerli bir sohbet seçin.' });
+  }
+  try {
+    const pool = await getPool();
+    const conversation = await pool.request()
+      .input('conversationId', sql.Int, conversationId)
+      .input('userId', sql.Int, req.userId)
+      .query(`SELECT conversation_id AS conversationId FROM dbo.conversations
+              WHERE conversation_id = @conversationId
+                AND (user_one_id = @userId OR user_two_id = @userId)`);
+    if (!conversation.recordset.length) return res.status(404).json({ error: 'Sohbet bulunamadı.' });
+
+    await pool.request()
+      .input('conversationId', sql.Int, conversationId)
+      .input('userId', sql.Int, req.userId)
+      .query(`UPDATE dbo.messages SET read_at = SYSUTCDATETIME()
+              WHERE conversation_id = @conversationId AND sender_id <> @userId AND read_at IS NULL`);
+
+    const result = await pool.request()
+      .input('conversationId', sql.Int, conversationId)
+      .query(`
+        SELECT message_id AS messageId, sender_id AS senderId, message_text AS messageText,
+          sent_at AS sentAt, read_at AS readAt
+        FROM (
+          SELECT TOP (100) message_id, sender_id, message_text, sent_at, read_at
+          FROM dbo.messages WHERE conversation_id = @conversationId
+          ORDER BY sent_at DESC, message_id DESC
+        ) AS recent
+        ORDER BY sent_at, message_id
+      `);
+    return res.json({ messages: result.recordset });
+  } catch (error) {
+    console.error('Sohbet mesajları yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Sohbet mesajları yüklenemedi.' });
+  }
+});
+
+app.post('/api/messages', requireAuth, async (req, res) => {
+  const rawUsername = typeof req.body?.recipientUsername === 'string'
+    ? req.body.recipientUsername.trim().replace(/^@/, '').toLowerCase()
+    : '';
+  const messageText = typeof req.body?.messageText === 'string' ? req.body.messageText.trim() : '';
+  if (!/^[a-z0-9_]{3,30}$/.test(rawUsername)) {
+    return res.status(400).json({ error: 'Geçerli bir arkadaş seçin.' });
+  }
+  if (!messageText || messageText.length > 2000) {
+    return res.status(400).json({ error: 'Mesaj 1–2000 karakter olmalıdır.' });
+  }
+
+  let transaction;
+  try {
+    const pool = await getPool();
+    const recipientResult = await pool.request()
+      .input('username', sql.NVarChar(30), rawUsername)
+      .query(`SELECT u.user_id AS userId, u.username, p.full_name AS fullName
+              FROM dbo.users AS u LEFT JOIN dbo.profiles AS p ON p.user_id = u.user_id
+              WHERE u.username = @username AND u.account_status = N'active'`);
+    const recipient = recipientResult.recordset[0];
+    if (!recipient || recipient.userId === req.userId) {
+      return res.status(404).json({ error: 'Arkadaş bulunamadı.' });
+    }
+
+    const friendship = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('recipientId', sql.Int, recipient.userId)
+      .query(`SELECT TOP (1) friendship_id FROM dbo.friendships
+              WHERE status = N'accepted'
+                AND ((requester_id = @userId AND addressee_id = @recipientId)
+                  OR (requester_id = @recipientId AND addressee_id = @userId))`);
+    if (!friendship.recordset.length) {
+      return res.status(403).json({ error: 'Mesaj gönderebilmek için önce arkadaş olmalısınız.' });
+    }
+
+    const userOneId = Math.min(req.userId, recipient.userId);
+    const userTwoId = Math.max(req.userId, recipient.userId);
+    transaction = new sql.Transaction(pool);
+    await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+
+    let conversation = await new sql.Request(transaction)
+      .input('userOneId', sql.Int, userOneId)
+      .input('userTwoId', sql.Int, userTwoId)
+      .query(`SELECT conversation_id AS conversationId
+              FROM dbo.conversations WITH (UPDLOCK, HOLDLOCK)
+              WHERE user_one_id = @userOneId AND user_two_id = @userTwoId`);
+    if (!conversation.recordset.length) {
+      conversation = await new sql.Request(transaction)
+        .input('userOneId', sql.Int, userOneId)
+        .input('userTwoId', sql.Int, userTwoId)
+        .query(`INSERT INTO dbo.conversations (user_one_id, user_two_id)
+                OUTPUT INSERTED.conversation_id AS conversationId
+                VALUES (@userOneId, @userTwoId)`);
+    }
+    const conversationId = conversation.recordset[0].conversationId;
+    const message = await new sql.Request(transaction)
+      .input('conversationId', sql.Int, conversationId)
+      .input('senderId', sql.Int, req.userId)
+      .input('messageText', sql.NVarChar(sql.MAX), messageText)
+      .query(`INSERT INTO dbo.messages (conversation_id, sender_id, message_text)
+              OUTPUT INSERTED.message_id AS messageId, INSERTED.sent_at AS sentAt
+              VALUES (@conversationId, @senderId, @messageText)`);
+    await transaction.commit();
+    return res.status(201).json({
+      conversationId,
+      otherUser: { username: recipient.username, fullName: recipient.fullName },
+      message: {
+        messageId: message.recordset[0].messageId,
+        senderId: req.userId,
+        messageText,
+        sentAt: message.recordset[0].sentAt
+      }
+    });
+  } catch (error) {
+    if (transaction) {
+      try { await transaction.rollback(); } catch { /* İşlem kapanmış olabilir. */ }
+    }
+    console.error('Mesaj gönderilemedi:', error.message);
+    return res.status(500).json({ error: 'Mesaj gönderilemedi.' });
+  }
+});
+
 app.get('/api/emergency-contacts', requireAuth, async (req, res) => {
   try {
     const pool = await getPool();

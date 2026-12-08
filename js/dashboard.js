@@ -270,6 +270,105 @@ document.addEventListener('DOMContentLoaded', async () => {
     const incomingRequests = document.getElementById('incomingFriendRequests');
     const friendsList = document.getElementById('friendsList');
     const outgoingRequests = document.getElementById('outgoingFriendRequests');
+    let selectedRecipient = null;
+    let selectedConversationId = null;
+    let conversations = [];
+    const conversationsList = document.getElementById('conversationsList');
+    const chatPartnerName = document.getElementById('chatPartnerName');
+    const chatPartnerHandle = document.getElementById('chatPartnerHandle');
+    const chatSendBtn = document.getElementById('chatSendBtn');
+    const unreadMessageBadge = document.getElementById('unreadMessageBadge');
+
+    function openConversationWithUser(person) {
+        selectedRecipient = person;
+        selectedConversationId = null;
+        const existing = conversations.find((item) => item.otherUsername === person.username);
+        if (existing) selectedConversationId = existing.conversationId;
+        chatPartnerName.textContent = person.fullName || person.username;
+        chatPartnerHandle.textContent = `@${person.username}`;
+        chatInput.disabled = false;
+        chatSendBtn.disabled = false;
+        chatMessages.replaceChildren();
+        if (selectedConversationId) loadConversation(selectedConversationId);
+        else {
+            const empty = document.createElement('div');
+            empty.className = 'chat-empty-state';
+            empty.textContent = 'Henüz mesaj yok. İlk mesajı sen gönderebilirsin.';
+            chatMessages.appendChild(empty);
+        }
+        openView('messages');
+    }
+
+    function renderConversationList() {
+        const query = (document.getElementById('conversationSearchInput')?.value || '').trim().toLocaleLowerCase('tr-TR');
+        conversationsList.replaceChildren();
+        const visible = conversations.filter((item) => `${item.otherFullName || ''} ${item.otherUsername} ${item.lastMessage}`
+            .toLocaleLowerCase('tr-TR').includes(query));
+        if (!visible.length) {
+            const empty = document.createElement('div');
+            empty.className = 'chat-empty-state';
+            empty.textContent = conversations.length ? 'Aramana uygun sohbet yok.' : 'Henüz gerçek bir mesajlaşma yok.';
+            conversationsList.appendChild(empty);
+        }
+        visible.forEach((item) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'conversation-item';
+            button.setAttribute('aria-label', `${item.otherFullName || item.otherUsername} ile sohbeti aç`);
+            const title = document.createElement('strong');
+            title.textContent = item.otherFullName || item.otherUsername;
+            const preview = document.createElement('span');
+            preview.textContent = item.lastMessage;
+            button.append(title, preview);
+            if (Number(item.unreadCount) > 0) {
+                const unread = document.createElement('span');
+                unread.className = 'nav-badge';
+                unread.textContent = String(item.unreadCount);
+                button.appendChild(unread);
+            }
+            button.addEventListener('click', () => openConversationWithUser({
+                username: item.otherUsername, fullName: item.otherFullName
+            }));
+            conversationsList.appendChild(button);
+        });
+        const unreadCount = conversations.reduce((sum, item) => sum + Number(item.unreadCount || 0), 0);
+        unreadMessageBadge.textContent = String(unreadCount);
+        unreadMessageBadge.hidden = unreadCount === 0;
+    }
+
+    async function refreshConversations() {
+        const result = await apiRequest('/api/conversations');
+        conversations = result.conversations;
+        renderConversationList();
+        if (selectedRecipient) {
+            const current = conversations.find((item) => item.otherUsername === selectedRecipient.username);
+            if (current) selectedConversationId = current.conversationId;
+        }
+    }
+
+    async function loadConversation(conversationId) {
+        const result = await apiRequest(`/api/conversations/${conversationId}/messages`);
+        if (selectedConversationId !== conversationId) return;
+        chatMessages.replaceChildren();
+        result.messages.forEach((message) => {
+            const bubble = document.createElement('div');
+            bubble.className = `bubble ${message.senderId === currentUser.userId ? 'outgoing' : 'incoming'}`;
+            bubble.appendChild(document.createTextNode(message.messageText));
+            const meta = document.createElement('span');
+            meta.className = 'bubble-meta';
+            meta.textContent = new Date(message.sentAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
+            bubble.appendChild(meta);
+            chatMessages.appendChild(bubble);
+        });
+        if (!result.messages.length) {
+            const empty = document.createElement('div');
+            empty.className = 'chat-empty-state';
+            empty.textContent = 'Henüz mesaj yok. İlk mesajı sen gönderebilirsin.';
+            chatMessages.appendChild(empty);
+        }
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        await refreshConversations();
+    }
 
     function renderRelationshipRow(container, person, label, actions = []) {
         const card = document.createElement('div');
@@ -334,6 +433,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ? { fullName: item.addresseeFullName, username: item.addresseeUsername }
                     : { fullName: item.requesterFullName, username: item.requesterUsername };
                 renderRelationshipRow(friendsList, otherPerson, 'arkadaş', [
+                    { label: 'Mesaj Gönder', primary: true, run: async () => openConversationWithUser(otherPerson) },
                     { label: 'Arkadaşlıktan Çıkar', run: () => apiRequest(`/api/friendships/${item.friendshipId}`, { method: 'DELETE' }) }
                 ]);
             });
@@ -414,21 +514,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     const chatMessages = document.getElementById('chatMessages');
 
     if (chatForm && chatInput && chatMessages) {
-        chatForm.addEventListener('submit', (e) => {
+        refreshConversations().catch((error) => { conversationsList.textContent = error.message; });
+        document.getElementById('conversationSearchInput')?.addEventListener('input', renderConversationList);
+        chatForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const text = chatInput.value.trim();
-            if (!text) return;
-            const nowTime = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-            const msgDiv = document.createElement('div');
-            msgDiv.className = 'bubble outgoing';
-            msgDiv.appendChild(document.createTextNode(text));
-            const meta = document.createElement('span');
-            meta.className = 'bubble-meta';
-            meta.textContent = `${nowTime} • İletildi`;
-            msgDiv.appendChild(meta);
-            chatMessages.appendChild(msgDiv);
-            chatMessages.scrollTop = chatMessages.scrollHeight;
-            chatInput.value = '';
+            if (!text || !selectedRecipient) return;
+            chatSendBtn.disabled = true;
+            try {
+                const result = await apiRequest('/api/messages', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ recipientUsername: selectedRecipient.username, messageText: text })
+                });
+                chatInput.value = '';
+                selectedConversationId = result.conversationId;
+                await refreshConversations();
+                await loadConversation(result.conversationId);
+            } catch (error) {
+                window.alert(error.message);
+            } finally {
+                chatSendBtn.disabled = false;
+            }
         });
     }
 
