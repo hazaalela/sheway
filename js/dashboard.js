@@ -20,10 +20,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('profilePhone').value = currentUser.phone || '';
     document.getElementById('bloodTypeSelect').value = currentUser.bloodGroup || '';
     document.getElementById('shareBloodGroup').checked = Boolean(currentUser.shareBloodGroup);
+    function refreshProfileIdentity() {
+        const displayName = currentUser.fullName || currentUser.username;
+        document.getElementById('profileDisplayName').textContent = displayName;
+        document.getElementById('profileDisplayHandle').textContent = `@${currentUser.username}`;
+        document.getElementById('profileAvatar').textContent = displayName.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'S';
+    }
+    refreshProfileIdentity();
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
         await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
         window.location.replace('auth.html?mode=login');
+    });
+
+    const preferenceKey = `sheway.preferences.${currentUser.userId}`;
+    let preferences = {};
+    try { preferences = JSON.parse(localStorage.getItem(preferenceKey) || '{}'); } catch { preferences = {}; }
+    document.querySelectorAll('[data-setting]').forEach((input) => {
+        input.checked = preferences[input.dataset.setting] ?? (input.dataset.setting === 'notifications' || input.dataset.setting === 'readReceipts');
+        input.addEventListener('change', () => {
+            preferences[input.dataset.setting] = input.checked;
+            localStorage.setItem(preferenceKey, JSON.stringify(preferences));
+        });
+    });
+    document.getElementById('checkLocationPermissionBtn').addEventListener('click', async () => {
+        const status = document.getElementById('locationPermissionStatus');
+        if (!navigator.permissions?.query) {
+            status.textContent = 'Bu tarayıcı izin durumunu göstermiyor. Harita veya rota açıldığında konum isteği çıkar.';
+            return;
+        }
+        try {
+            const permission = await navigator.permissions.query({ name: 'geolocation' });
+            const labels = { granted: 'Konum izni verilmiş.', denied: 'Konum izni engellenmiş; tarayıcı ayarlarından açabilirsin.', prompt: 'Henüz izin verilmemiş; harita veya rota kullanırken sorulacak.' };
+            status.textContent = labels[permission.state] || 'Konum izni durumu okunamadı.';
+        } catch {
+            status.textContent = 'Konum izni durumu okunamadı. Harita veya rota açıldığında tarayıcıdan isteyebilirsin.';
+        }
     });
 
     async function apiRequest(url, options = {}) {
@@ -798,6 +830,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 document.getElementById('profileUsername').value = `@${currentUser.username}`;
                 document.getElementById('currentUserName').textContent = currentUser.fullName || currentUser.username;
                 document.getElementById('currentUsername').textContent = `@${currentUser.username}`;
+                refreshProfileIdentity();
                 profileSavedMsg.className = 'feedback-box success';
                 profileSavedMsg.textContent = 'Profil bilgileri veritabanına kaydedildi.';
             } catch (error) {

@@ -471,7 +471,14 @@
                         </div>
                     </div>
 
-                    <div class="surface-card" style="max-width:640px;">
+                    <div class="profile-layout">
+                      <div class="surface-card profile-card">
+                        <div class="profile-intro">
+                            <div class="profile-avatar" id="profileAvatar" aria-hidden="true">S</div>
+                            <div><span class="eyebrow">HESABIM</span><h2 id="profileDisplayName">Profil bilgileri</h2>
+                                <p id="profileDisplayHandle">Kişisel bilgilerini güncel tut.</p></div>
+                        </div>
+                        <div class="profile-fields">
                         <div class="field-group">
                             <label class="field-label">Ad Soyad</label>
                             <input type="text" class="input-field" id="profileFullName" maxlength="120" required />
@@ -502,12 +509,13 @@
                                 <option value="O-">0 Rh-</option>
                             </select>
                         </div>
+                        </div>
 
-                        <label class="toggle-switch" style="margin:0.75rem 0;">
+                        <label class="profile-consent">
                             <input type="checkbox" id="shareBloodGroup" />
-                            Acil durumda kan grubumu paylaşmaya izin ver
+                            <span><strong>Acil durumda kan grubunu paylaş</strong><small>Bu tercih isteğe bağlıdır ve istediğin zaman değiştirilebilir.</small></span>
                         </label>
-                        <button type="button" class="btn btn-primary" id="saveProfileBtn">Profili Kaydet</button>
+                        <div class="profile-actions"><span>Değişikliklerini kaydetmeden önce kontrol et.</span><button type="button" class="btn btn-primary" id="saveProfileBtn">Profili Kaydet</button></div>
                         <div id="profileSavedMsg" class="feedback-box" role="status" aria-live="polite"></div>
 
                         <div class="privacy-callout">
@@ -515,6 +523,8 @@
                             yalnızca acil durum bağlamında senin açık izninle görünür. Kullanıcı beyanıdır, tıbbi
                             doğrulama yerine geçmez.
                         </div>
+                      </div>
+                      <aside class="surface-card profile-side-note"><span class="eyebrow">GİZLİLİK</span><h3>Bilgilerin senin kontrolünde</h3><p>E-posta adresin hesap güvenliği içindir ve değiştirilemez. Kan grubu hassas sağlık bilgisidir; paylaşım izni vermediğin sürece acil durum kişileriyle paylaşılmaz.</p><div class="privacy-callout">Konum yalnızca harita ve rota özelliklerini kullandığında tarayıcı izniyle alınır.</div></aside>
                     </div>
                 </section>
 
@@ -527,20 +537,21 @@
                         </div>
                     </div>
 
-                    <div class="surface-card" style="max-width:680px;display:flex;flex-direction:column;gap:1rem;">
-                        <label class="toggle-switch"><input type="checkbox" checked /> Bildirim tercihleri aktif</label>
-                        <label class="toggle-switch"><input type="checkbox" checked /> Konum izni açık</label>
-                        <label class="toggle-switch"><input type="checkbox" /> Çevrimiçi durumumu arkadaşlarıma
-                            göster</label>
-                        <label class="toggle-switch"><input type="checkbox" checked /> Okundu bilgisi paylaşımı</label>
-                        <label class="toggle-switch"><input type="checkbox" /> Acil durumda kan grubumu paylaşmaya izin
-                            ver</label>
-
-                        <div
-                            style="padding-top:0.75rem;border-top:1px solid var(--border-soft);display:flex;gap:0.75rem;">
-                            <a href="auth.html?mode=forgot" class="btn btn-secondary">Şifre Değiştir</a>
-                            <button type="button" class="btn btn-secondary" id="logoutBtn">Çıkış Yap</button>
+                    <div class="settings-layout">
+                      <div class="surface-card settings-card">
+                        <div class="settings-group"><span class="eyebrow">UYGULAMA</span>
+                          <label class="settings-row"><span><strong>Bildirimler</strong><small>Güncellemeler ve arkadaşlık istekleri için bildirim tercihi</small></span><input type="checkbox" data-setting="notifications" /></label>
                         </div>
+                        <div class="settings-group"><span class="eyebrow">GİZLİLİK</span>
+                          <label class="settings-row"><span><strong>Çevrimiçi durum</strong><small>Arkadaşların uygulamada aktif olduğunu görebilsin</small></span><input type="checkbox" data-setting="onlineStatus" /></label>
+                          <label class="settings-row"><span><strong>Okundu bilgisi</strong><small>Mesajı okuduğunda karşı tarafa bildir</small></span><input type="checkbox" data-setting="readReceipts" /></label>
+                        </div>
+                        <div class="settings-group"><span class="eyebrow">CİHAZ İZİNLERİ</span>
+                          <div class="settings-row"><span><strong>Konum</strong><small id="locationPermissionStatus">İzin, harita veya rota kullanırken tarayıcıdan istenir.</small></span><button type="button" id="checkLocationPermissionBtn" class="btn btn-secondary">Durumu Kontrol Et</button></div>
+                        </div>
+                        <div class="settings-actions"><a href="auth.html?mode=forgot" class="btn btn-secondary">Şifre Değiştir</a><button type="button" class="btn btn-secondary" id="logoutBtn">Çıkış Yap</button></div>
+                        <p class="settings-footnote">Tercihler bu cihazın tarayıcısında saklanır. Bildirimler ve çevrimiçi durum şu anda uygulama sunucusunda ayrıca kullanılmıyor.</p>
+                      </div>
                     </div>
                 </section>
             </main>
