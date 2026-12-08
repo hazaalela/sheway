@@ -22,6 +22,8 @@ if (!jwtSecret || Buffer.byteLength(jwtSecret) < 32 || jwtSecret.startsWith('rep
 const tokenCookieName = 'sheway_token';
 const googleClientId = process.env.GOOGLE_CLIENT_ID || '';
 const googleAuthClient = new OAuth2Client();
+const geocoderBaseUrl = process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org';
+const footRoutingBaseUrl = process.env.FOOT_ROUTING_BASE_URL || 'https://routing.openstreetmap.de/routed-foot';
 const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -29,6 +31,86 @@ const cookieOptions = {
   path: '/',
   maxAge: 7 * 24 * 60 * 60 * 1000
 };
+
+function createOnePerSecondQueue() {
+  let queue = Promise.resolve();
+  let lastRequestAt = 0;
+  return (operation) => {
+    const request = queue.then(async () => {
+      const wait = Math.max(0, 1000 - (Date.now() - lastRequestAt));
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+      lastRequestAt = Date.now();
+      return operation();
+    });
+    queue = request.catch(() => {});
+    return request;
+  };
+}
+
+const geocodeQueue = createOnePerSecondQueue();
+const footRouteQueue = createOnePerSecondQueue();
+const geocodeCache = new Map();
+
+async function geocodeDestination(destination) {
+  const cacheKey = destination.normalize('NFC').toLocaleLowerCase('tr-TR');
+  if (geocodeCache.has(cacheKey)) return geocodeCache.get(cacheKey);
+
+  return geocodeQueue(async () => {
+    if (geocodeCache.has(cacheKey)) return geocodeCache.get(cacheKey);
+    const url = new URL('/search', geocoderBaseUrl);
+    url.search = new URLSearchParams({
+      q: destination,
+      format: 'jsonv2',
+      limit: '1',
+      countrycodes: 'tr',
+      'accept-language': 'tr'
+    });
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'SheWay/1.0 (+https://github.com/hazaalela/sheway)'
+      },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error('Varış yeri arama servisi yanıt vermedi.');
+    const results = await response.json();
+    if (!Array.isArray(results) || !results.length) return null;
+    const first = results[0];
+    const match = {
+      latitude: Number(first.lat),
+      longitude: Number(first.lon),
+      displayName: String(first.display_name || destination).slice(0, 250)
+    };
+    if (!Number.isFinite(match.latitude) || !Number.isFinite(match.longitude)) return null;
+    if (geocodeCache.size >= 150) geocodeCache.delete(geocodeCache.keys().next().value);
+    geocodeCache.set(cacheKey, match);
+    return match;
+  });
+}
+
+async function getFootRoute(start, destination) {
+  return footRouteQueue(async () => {
+    const coordinates = `${start.longitude},${start.latitude};${destination.longitude},${destination.latitude}`;
+    const baseUrl = footRoutingBaseUrl.replace(/\/$/, '');
+    const url = `${baseUrl}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false`;
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'SheWay/1.0 (+https://github.com/hazaalela/sheway)'
+      },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error('Yürüyüş rota servisi yanıt vermedi.');
+    const result = await response.json();
+    if (result.code !== 'Ok' || !result.routes?.[0]?.geometry?.coordinates?.length) return null;
+    const route = result.routes[0];
+    return {
+      geometry: route.geometry,
+      distanceMeters: route.distance,
+      durationSeconds: route.duration
+    };
+  });
+}
 
 function readAuthToken(req) {
   const cookie = (req.headers.cookie || '')
@@ -626,6 +708,34 @@ app.put('/api/profile', requireAuth, async (req, res) => {
     }
     console.error('Profil güncellemesi başarısız:', error.message);
     return res.status(500).json({ error: 'Profil güncellenemedi.' });
+  }
+});
+
+app.post('/api/maps/route', requireAuth, async (req, res) => {
+  const destinationText = typeof req.body?.destination === 'string' ? req.body.destination.trim() : '';
+  const latitude = Number(req.body?.latitude);
+  const longitude = Number(req.body?.longitude);
+  if (destinationText.length < 2 || destinationText.length > 200) {
+    return res.status(400).json({ error: 'Varış yeri 2–200 karakter olmalıdır.' });
+  }
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    return res.status(400).json({ error: 'Geçerli başlangıç konumu bulunamadı.' });
+  }
+
+  try {
+    const destination = await geocodeDestination(destinationText);
+    if (!destination) return res.status(404).json({ error: 'Bu varış yeri Türkiye içinde bulunamadı.' });
+    const route = await getFootRoute({ latitude, longitude }, destination);
+    if (!route) return res.status(404).json({ error: 'Bu iki nokta arasında yaya rotası bulunamadı.' });
+    return res.json({
+      destination: destination.displayName,
+      destinationPoint: { latitude: destination.latitude, longitude: destination.longitude },
+      route
+    });
+  } catch (error) {
+    console.error('Yürüyüş rotası hesaplanamadı:', error.message);
+    return res.status(502).json({ error: 'Harita servislerine ulaşılamadı. Biraz sonra yeniden dene.' });
   }
 });
 

@@ -7,6 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "smoke:auth": "node scripts/auth-smoke.js",
     "smoke:week2": "node scripts/friends-contacts-smoke.js",
+    "smoke:route": "node scripts/route-smoke.js",
     "start": "node server.js"
   },
   "keywords": [],

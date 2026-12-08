@@ -252,6 +252,55 @@
     align-items: start;
 }
 
+.route-planner-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.8fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.route-map-shell .live-map {
+    height: min(68vh, 680px);
+    min-height: 430px;
+}
+
+.route-planner-card {
+    display: grid;
+    gap: 0.9rem;
+}
+
+.route-planner-card form {
+    display: grid;
+    gap: 0.6rem;
+}
+
+.route-planner-card form .btn {
+    width: 100%;
+}
+
+.route-result-card {
+    display: grid;
+    gap: 0.55rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+}
+
+.route-result-card > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+}
+
+.route-status {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.87rem;
+}
+
 .search-destination-bar {
     display: flex;
     gap: 0.65rem;
@@ -719,6 +768,10 @@
     .chat-layout,
     .grid-2,
     .grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .route-planner-grid {
         grid-template-columns: 1fr;
     }
 }

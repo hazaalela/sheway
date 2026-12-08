@@ -58,7 +58,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         views.forEach((v) => v.classList.remove('active'));
         const targetView = document.getElementById(`view-${viewName}`);
         if (targetView) targetView.classList.add('active');
-        if (viewName === 'map') {
+        if (viewName === 'map' || viewName === 'route') {
             window.requestAnimationFrame(() => maps.forEach((map) => map.invalidateSize()));
         }
 
@@ -96,7 +96,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const mapCenter = [41.0082, 28.9784];
     const mapStatusElements = [
         document.getElementById('overviewMapStatus'),
-        document.getElementById('fullMapStatus')
+        document.getElementById('fullMapStatus'),
+        document.getElementById('routeMapStatus')
     ].filter(Boolean);
     const maps = [];
     const currentPositionMarkers = [];
@@ -106,13 +107,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         mapStatusElements.forEach((element) => { element.textContent = message; });
     }
 
-    ['overviewMap', 'fullMap'].forEach((mapId) => {
+    ['overviewMap', 'fullMap', 'routeMap'].forEach((mapId) => {
         const element = document.getElementById(mapId);
         if (!element || !window.L) return;
         const map = window.L.map(element).setView(mapCenter, 13);
+        const routeAttribution = mapId === 'routeMap'
+            ? ' | Rota: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS/OSRM</a>'
+            : '';
         window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap katkıda bulunanlar</a>'
+            attribution: `&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap katkıda bulunanlar</a>${routeAttribution}`
         }).addTo(map);
         maps.push(map);
         currentPositionMarkers.push(null);
@@ -121,6 +125,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (!maps.length) {
         setMapStatus('Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');
+    }
+
+    function showCurrentPosition(point, accuracy, focusAllMaps = true) {
+        maps.forEach((map, index) => {
+            if (focusAllMaps) map.setView(point, 16);
+            if (currentPositionMarkers[index]) currentPositionMarkers[index].setLatLng(point);
+            else currentPositionMarkers[index] = window.L.circleMarker(point, {
+                radius: 8, color: '#fff', weight: 3, fillColor: '#315c8c', fillOpacity: 1
+            }).bindPopup('Cihaz konumun').addTo(map);
+            if (accuracyCircles[index]) accuracyCircles[index].setLatLng(point).setRadius(accuracy);
+            else accuracyCircles[index] = window.L.circle(point, {
+                radius: accuracy, color: '#315c8c', weight: 1,
+                fillColor: '#315c8c', fillOpacity: 0.1
+            }).addTo(map);
+        });
+        const locationLabel = document.getElementById('currentLocationLabel');
+        if (locationLabel) locationLabel.textContent = 'Konum: cihaz konumu';
     }
 
     document.querySelectorAll('[data-locate-me]').forEach((button) => {
@@ -133,18 +154,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             setMapStatus('Konum izni bekleniyor…');
             navigator.geolocation.getCurrentPosition((position) => {
                 const point = [position.coords.latitude, position.coords.longitude];
-                maps.forEach((map, index) => {
-                    map.setView(point, 16);
-                    if (currentPositionMarkers[index]) currentPositionMarkers[index].setLatLng(point);
-                    else currentPositionMarkers[index] = window.L.circleMarker(point, {
-                        radius: 8, color: '#fff', weight: 3, fillColor: '#315c8c', fillOpacity: 1
-                    }).bindPopup('Cihaz konumun').addTo(map);
-                    if (accuracyCircles[index]) accuracyCircles[index].setLatLng(point).setRadius(position.coords.accuracy);
-                    else accuracyCircles[index] = window.L.circle(point, {
-                        radius: position.coords.accuracy, color: '#315c8c', weight: 1,
-                        fillColor: '#315c8c', fillOpacity: 0.1
-                    }).addTo(map);
-                });
+                showCurrentPosition(point, position.coords.accuracy);
                 setMapStatus('Cihaz konumun haritada gösteriliyor. Konum SheWay sunucusuna kaydedilmiyor.');
                 document.querySelectorAll('[data-locate-me]').forEach((item) => { item.disabled = false; });
             }, (error) => {
@@ -159,14 +169,99 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    // Rota Karşılaştırma Seçimi
-    document.querySelectorAll('.route-option-card').forEach((card) => {
-        card.addEventListener('click', () => {
-            document.querySelectorAll('.route-option-card').forEach((c) => c.classList.remove('selected'));
-            card.classList.add('selected');
-            document.getElementById('selectedRouteSummary').textContent = card.dataset.summary;
-        });
+    const routeForm = document.getElementById('routeForm');
+    const routeDestinationInput = document.getElementById('routeDestinationInput');
+    const routeStatus = document.getElementById('routeStatus');
+    const routeMapStatus = document.getElementById('routeMapStatus');
+    const routeResult = document.getElementById('routeResult');
+    const calculateRouteBtn = document.getElementById('calculateRouteBtn');
+    const routeMap = maps[2];
+    let routeGeometryLayer = null;
+    let destinationMarker = null;
+
+    function openRoutePlanner(destination = '') {
+        routeDestinationInput.value = destination;
+        openView('route');
+        routeDestinationInput.focus();
+    }
+
+    const overviewDestinationInput = document.getElementById('overviewDestinationInput');
+    document.getElementById('overviewRouteStartBtn').addEventListener('click', () => {
+        openRoutePlanner(overviewDestinationInput.value.trim());
     });
+    overviewDestinationInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            openRoutePlanner(overviewDestinationInput.value.trim());
+        }
+    });
+
+    if (routeForm && routeMap) {
+        routeForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const destination = routeDestinationInput.value.trim();
+            if (destination.length < 2) {
+                routeStatus.textContent = 'Bir varış noktası yaz.';
+                return;
+            }
+            if (!navigator.geolocation) {
+                routeStatus.textContent = 'Bu tarayıcı cihaz konumunu desteklemiyor.';
+                return;
+            }
+
+            calculateRouteBtn.disabled = true;
+            routeResult.hidden = true;
+            routeStatus.textContent = 'Cihaz konumu alınıyor…';
+            routeMapStatus.textContent = 'Rota hazırlanıyor…';
+            navigator.geolocation.getCurrentPosition(async (position) => {
+                const start = [position.coords.latitude, position.coords.longitude];
+                showCurrentPosition(start, position.coords.accuracy, false);
+                try {
+                    const result = await apiRequest('/api/maps/route', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            destination,
+                            latitude: position.coords.latitude,
+                            longitude: position.coords.longitude
+                        })
+                    });
+                    if (routeGeometryLayer) routeMap.removeLayer(routeGeometryLayer);
+                    if (destinationMarker) routeMap.removeLayer(destinationMarker);
+                    routeGeometryLayer = window.L.geoJSON(result.route.geometry, {
+                        style: { color: '#315c46', weight: 6, opacity: 0.9 }
+                    }).addTo(routeMap);
+                    const destinationPoint = [
+                        result.destinationPoint.latitude,
+                        result.destinationPoint.longitude
+                    ];
+                    destinationMarker = window.L.marker(destinationPoint)
+                        .bindPopup(result.destination).addTo(routeMap);
+                    routeMap.fitBounds(routeGeometryLayer.getBounds(), { padding: [28, 28] });
+
+                    const distance = result.route.distanceMeters;
+                    const duration = result.route.durationSeconds;
+                    document.getElementById('routeDestinationName').textContent = result.destination;
+                    document.getElementById('routeDistance').textContent = `${(distance / 1000).toFixed(1)} km`;
+                    document.getElementById('routeDuration').textContent = `${Math.max(1, Math.round(duration / 60))} dk (tahmini)`;
+                    routeResult.hidden = false;
+                    routeStatus.textContent = 'Yaya yol ağına göre rota çizildi.';
+                    routeMapStatus.textContent = 'Rotan haritada gösteriliyor. Konum SheWay veritabanına kaydedilmedi.';
+                } catch (error) {
+                    routeStatus.textContent = error.message;
+                    routeMapStatus.textContent = 'Rota çizilemedi. Varış yerini veya bağlantını kontrol edip yeniden dene.';
+                } finally {
+                    calculateRouteBtn.disabled = false;
+                }
+            }, (error) => {
+                routeStatus.textContent = error.code === error.PERMISSION_DENIED
+                    ? 'Konum izni verilmedi. Tarayıcıdan izin verip yeniden deneyebilirsin.'
+                    : 'Cihaz konumu alınamadı. Konum ayarlarını kontrol edip yeniden dene.';
+                routeMapStatus.textContent = routeStatus.textContent;
+                calculateRouteBtn.disabled = false;
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        });
+    }
 
     // Gerçek kullanıcı araması ve arkadaşlık istekleri.
     const userSearchBtn = document.getElementById('usernameSearchBtn');

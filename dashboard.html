@@ -55,7 +55,7 @@
                         aria-controls="primarySidebar" aria-expanded="false" aria-label="Menüyü aç">
                         <span aria-hidden="true"><i></i><i></i><i></i></span>
                     </button>
-                    <span>Konum: <strong>İstanbul</strong></span>
+                    <span id="currentLocationLabel">Konum: <strong>İstanbul</strong></span>
                     <span id="liveClock">29 Kasım</span>
                 </div>
                 <div class="topbar-right">
@@ -76,8 +76,9 @@
                     </div>
 
                     <div class="search-destination-bar">
-                        <input type="text" class="input-field" placeholder="Nereye gitmek istiyorsun?" />
-                        <button type="button" class="btn btn-primary" data-view="route">Rota Göster</button>
+                        <input type="text" class="input-field" id="overviewDestinationInput"
+                            placeholder="Nereye gitmek istiyorsun?" />
+                        <button type="button" class="btn btn-primary" id="overviewRouteStartBtn">Rota Göster</button>
                     </div>
 
                     <div class="map-dashboard-grid">
@@ -125,45 +126,43 @@
                 <section class="view-section" id="view-route">
                     <div class="view-header">
                         <div>
-                            <h1>Güvenli Rota Seçimi</h1>
-                            <p>Tahmini süre, mesafe ve güzergâh üzerindeki kamusal noktaları karşılaştır.</p>
+                            <h1>Yürüyüş Rotası</h1>
+                            <p>Gerçek yol ağına göre konumundan varış noktasına rota çiz.</p>
                         </div>
                     </div>
 
-                    <div class="grid-2">
-                        <div class="surface-card">
-                            <div class="route-option-card selected"
-                                data-summary="Önerilen Güzergâh • 14 dk • 1.1 km • 3 kamusal nokta">
-                                <div class="route-meta-row"><span>Önerilen Rota</span><span>14 dk • 1.1 km</span></div>
-                                <p style="font-size:0.84rem;color:var(--text-secondary);">Ana caddeler boyunca nöbetçi
-                                    eczane ve karakol yakınından geçer.</p>
+                    <div class="route-planner-grid">
+                        <div>
+                            <div class="map-box live-map-shell route-map-shell">
+                                <div id="routeMap" class="live-map" role="application"
+                                    aria-label="Yürüyüş rotası haritası"></div>
+                                <button type="button" class="map-locate-btn" data-locate-me>Konumumu Bul</button>
                             </div>
-
-                            <div class="route-option-card"
-                                data-summary="Alternatif Güzergâh • 11 dk • 0.9 km • 1 kamusal nokta">
-                                <div class="route-meta-row"><span>Alternatif Rota</span><span>11 dk • 0.9 km</span>
-                                </div>
-                                <p style="font-size:0.84rem;color:var(--text-secondary);">Daha kısa mesafeli güzergâh
-                                    seçeneği.</p>
-                            </div>
-
-                            <div class="privacy-callout">
-                                Seçili rota: <strong id="selectedRouteSummary">Önerilen Güzergâh • 14 dk • 1.1 km • 3
-                                    kamusal nokta</strong>. Rota önerileri bilgilendirme amaçlıdır.
-                            </div>
+                            <p class="map-location-status" id="routeMapStatus" role="status" aria-live="polite">
+                                Rota çizmek için önce cihaz konumunu alacağız.</p>
                         </div>
 
-                        <div class="surface-card">
-                            <h3>Güzergâh Üzerindeki Noktalar</h3>
-                            <ul class="point-list">
-                                <li class="point-item"><span>Gümüşsuyu Nöbetçi Eczanesi</span><span
-                                        class="status-tag tag-open">Açık</span></li>
-                                <li class="point-item"><span>Beyoğlu Emniyet Noktası</span><span
-                                        class="status-tag tag-open">Karakol</span></li>
-                                <li class="point-item"><span>Cihangir Camii</span><span
-                                        class="status-tag tag-unknown">Bilinmiyor</span></li>
-                            </ul>
-                            <button type="button" class="btn btn-primary" style="width:100%;">Rotayı Başlat</button>
+                        <div class="surface-card route-planner-card">
+                            <span class="eyebrow">VARIŞ NOKTASI</span>
+                            <form id="routeForm">
+                                <label class="field-label" for="routeDestinationInput">Gitmek istediğin yer</label>
+                                <input type="text" class="input-field" id="routeDestinationInput" maxlength="200"
+                                    placeholder="Örn. Galata Kulesi, İstanbul" required />
+                                <button type="submit" class="btn btn-primary" id="calculateRouteBtn">
+                                    Yürüyüş Rotası Çiz
+                                </button>
+                            </form>
+                            <div class="route-result-card" id="routeResult" hidden>
+                                <strong id="routeDestinationName"></strong>
+                                <div><span id="routeDistance"></span><span id="routeDuration"></span></div>
+                            </div>
+                            <p class="route-status" id="routeStatus" role="status" aria-live="polite">
+                                Varış noktanı yazıp rota çiz düğmesine bas.</p>
+                            <div class="privacy-callout">
+                                Rota hesaplanırken yaklaşık cihaz koordinatın FOSSGIS yönlendirme servisine, yazdığın
+                                varış yeri Nominatim’e gönderilir. Sonuç yalnızca yaya yol ağına göre hesaplanır;
+                                güzergâhın güvenli olduğunu göstermez. OSM/FOSSGIS atıfları harita üzerinde yer alır.
+                            </div>
                         </div>
                     </div>
                 </section>
