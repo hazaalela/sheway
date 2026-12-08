@@ -66,12 +66,15 @@
                     </div>
 
                     <button type="submit" class="btn btn-primary full-width">Giriş Yap</button>
-                    <button type="button" class="btn btn-secondary full-width auth-divider"
-                        onclick="window.location.href='dashboard.html'">
-                        Google ile Devam Et
+                    <div class="google-sign-in" id="googleLoginButton"></div>
+                    <button type="button" class="btn btn-secondary full-width auth-divider google-fallback" disabled>
+                        Google ile Devam Et (yapılandırma gerekli)
                     </button>
 
                     <div class="feedback-box" id="loginFeedback"></div>
+                    <button type="button" class="link-btn resend-verification" id="loginResendVerification" hidden>
+                        Doğrulama bağlantısını yeniden gönder
+                    </button>
                 </form>
 
                 <p class="auth-footer-note">
@@ -89,6 +92,13 @@
                     <div class="form-group">
                         <label for="regName">Ad Soyad</label>
                         <input type="text" id="regName" class="form-input" placeholder="Hazal Yılmaz" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="regUsername">Kullanıcı Adı</label>
+                        <input type="text" id="regUsername" class="form-input" placeholder="hazal_ela"
+                            autocomplete="username" autocapitalize="none" maxlength="30" required />
+                        <small>3–30 karakter; harf, sayı ve alt çizgi kullanabilirsin.</small>
                     </div>
 
                     <div class="form-group">
@@ -130,12 +140,15 @@
                     </div>
 
                     <button type="submit" class="btn btn-primary full-width">Hesap Oluştur</button>
-                    <button type="button" class="btn btn-secondary full-width auth-divider"
-                        onclick="window.location.href='dashboard.html'">
-                        Google ile Kayıt Ol
+                    <div class="google-sign-in" id="googleRegisterButton"></div>
+                    <button type="button" class="btn btn-secondary full-width auth-divider google-fallback" disabled>
+                        Google ile Kayıt Ol (yapılandırma gerekli)
                     </button>
 
                     <div class="feedback-box" id="registerFeedback"></div>
+                    <button type="button" class="link-btn resend-verification" id="registerResendVerification" hidden>
+                        Doğrulama bağlantısını yeniden gönder
+                    </button>
                 </form>
 
                 <p class="auth-footer-note">
@@ -168,14 +181,25 @@
                     </p>
                 </div>
 
-                <div class="reset-success-box" id="resetSuccessBox">
-                    <div class="reset-check-circle">✓</div>
-                    <h3>Bağlantı gönderildi.</h3>
-                    <p class="auth-subtitle">Şifre yenileme talimatlarını e-posta adresine gönderdik. Gelen kutunu
-                        kontrol et.</p>
-                    <button type="button" class="btn btn-primary full-width" id="returnToLoginFromSuccess">Giriş
-                        Ekranına Dön</button>
-                </div>
+            </section>
+
+            <section class="auth-panel" id="resetPanel" aria-labelledby="resetHeading">
+                <h2 id="resetHeading">Yeni şifre belirle.</h2>
+                <p class="auth-subtitle">Şifre yenileme bağlantısı 60 dakika geçerlidir.</p>
+                <form id="resetForm" novalidate>
+                    <input type="hidden" id="resetToken" />
+                    <div class="form-group">
+                        <label for="resetPassword">Yeni şifre</label>
+                        <input type="password" id="resetPassword" class="form-input" autocomplete="new-password" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="resetPasswordConfirm">Yeni şifre tekrarı</label>
+                        <input type="password" id="resetPasswordConfirm" class="form-input" autocomplete="new-password" required />
+                    </div>
+                    <button type="submit" class="btn btn-primary full-width">Şifreyi Yenile</button>
+                    <div class="feedback-box" id="resetFeedback" role="status" aria-live="polite"></div>
+                </form>
+                <p class="auth-footer-note"><button type="button" class="link-btn" data-go="login">Giriş ekranına dön</button></p>
             </section>
         </div>
     </main>

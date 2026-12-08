@@ -1,0 +1,114 @@
+# SheWay
+
+SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulmasına ve acil durumda destek almasına yardımcı olmayı amaçlayan bir web uygulamasıdır.
+
+## Teknolojiler
+
+- Arayüz: HTML, CSS ve JavaScript
+- Sunucu: Node.js ve Express
+- Veritabanı: Microsoft SQL Server
+- SQL bağlantısı: `mssql` ve Windows tümleşik kimlik doğrulaması için `msnodesqlv8`
+- E-posta: Nodemailer ile SMTP; yerel geliştirmede konsol taşıması
+- Google girişi: Google Identity Services ve sunucuda ID token doğrulaması
+
+## Gereksinimler
+
+- Node.js 22 veya üzeri
+- Microsoft SQL Server Express ve `SQLEXPRESS` adlı çalışan örnek
+- SQL Server için ODBC Driver 17
+
+## Yerel kurulum
+
+1. Proje klasöründe bağımlılıkları yükleyin:
+
+   ```powershell
+   npm install
+   ```
+
+2. SQL Server hizmetinin çalıştığını doğrulayın.
+
+3. Veritabanını ve tabloları oluşturun:
+
+   ```powershell
+   sqlcmd -S '.\SQLEXPRESS' -E -i database\shewaydb.sql
+   ```
+
+   Betik, `SheWayDB` veritabanını ve uygulamanın dokuz temel tablosunu oluşturur. Var olan tabloları silmez.
+
+4. Yerel bağlantı ayar dosyasını oluşturun:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   `.env` varsayılan olarak `localhost\SQLEXPRESS`, `SheWayDB` ve Windows tümleşik kimlik doğrulamasını kullanır. `JWT_SECRET` satırındaki örnek değeri aşağıdaki komutla üreteceğiniz rastgele değerle değiştirin:
+
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+   ```
+
+   Bu dosya Git tarafından yok sayılır. Farklı bir SQL Server kullanıyorsanız `DB_SERVER`, `DB_NAME` ve `DB_ODBC_DRIVER` değerlerini güncelleyin.
+
+   Yerel geliştirmede doğrulama ve şifre yenileme bağlantıları sunucu konsoluna yazılır (`EMAIL_TRANSPORT=console`). Gerçek e-posta göndermek için `EMAIL_TRANSPORT=smtp` seçip SMTP sunucu, port, TLS, kullanıcı, parola ve gönderen adresini yalnızca `.env` dosyasına girin. Üretimde konsol taşıması kullanılmaz.
+
+   Google girişini etkinleştirmek için Google Cloud Console'dan bir Web OAuth Client ID oluşturun, `.env` dosyasındaki `GOOGLE_CLIENT_ID` değerini doldurun ve `http://localhost:3000` adresini yetkili JavaScript kaynağı olarak ekleyin. Client ID herkese açık olabilir; SMTP parolası ve JWT anahtarı gizli tutulmalıdır.
+
+5. Sunucuyu başlatın:
+
+   ```powershell
+   npm start
+   ```
+
+6. API ve veritabanı bağlantısını kontrol edin:
+
+   ```text
+   http://localhost:3000/api/health
+   ```
+
+   Başarılı yanıtta `ok: true` ve `database.connected: true` görünür. Bağlantı başarısızsa uç nokta HTTP 503 döndürür.
+
+7. Sunucu çalışırken kayıt/giriş doğrulamasını çalıştırın:
+
+   ```powershell
+   npm run smoke:auth
+   ```
+
+   Bu kontrol geçici bir test hesabı oluşturur, doğrulama, giriş ve parola yenileme akışlarını sınar, ardından hesabı siler.
+
+   Arkadaşlık ve acil durum kişilerini sınamak için `npm run smoke:week2` komutunu çalıştırın. İki geçici hesap ve ilişkili kayıtlar işlem sonunda silinir.
+
+## Veritabanı tabloları
+
+- `users`: giriş hesabı ve parola özeti
+- `profiles`: kullanıcı profili ve isteğe bağlı, paylaşım tercihi bulunan kan grubu
+- `friendships`: arkadaşlık istekleri ve durumları
+- `conversations`: bire bir sohbet kayıtları
+- `messages`: sohbet mesajları
+- `emergency_contacts`: kullanıcının acil durum kişileri
+- `safe_locations`: kaynağı belirtilen kamusal noktalar ve doğrulanma bilgileri
+- `emergency_alerts`: acil durum tetikleme kayıtları ve konumları
+- `notifications`: kullanıcı bildirimleri
+- `auth_tokens`: e-posta doğrulama ve parola yenileme token özetleri
+- `oauth_accounts`: Google hesap eşlemesi
+
+## Mevcut API durumu
+
+- `GET /api/health`, SQL Server'a gerçek bağlantıyı sınar.
+- `POST /api/auth/register`, kullanıcıyı ve profilini oluşturur; parolayı bcrypt ile özetler ve e-posta doğrulaması ister.
+- `POST /api/auth/login`, e-posta ve parolayı doğrular.
+- `POST /api/auth/verify-email` ve `POST /api/auth/resend-verification`, e-posta adresini doğrular.
+- `POST /api/auth/password/forgot` ve `/api/auth/password/reset`, süreli ve tek kullanımlık şifre yenileme bağlantısını yönetir.
+- `POST /api/auth/google`, Google ID token'ını sunucuda doğrular.
+- `GET /api/auth/me`, etkin oturumu doğrular; `POST /api/auth/logout` oturum çerezini siler.
+- `PUT /api/profile`, oturum açmış kullanıcının profilini ve isteğe bağlı kan grubu paylaşım tercihini günceller.
+- `GET /dashboard.html`, geçerli oturum gerektirir.
+- `GET /api/users/search`, oturum açmış kullanıcının kullanıcı adıyla kayıtlı hesapları arar.
+- `/api/friendships` arkadaşlık isteği gönderme, listeleme, kabul/ret ve kaldırma işlemlerini sunar.
+- `/api/emergency-contacts` kullanıcıya özel acil durum kişilerini ekler, listeler ve siler.
+- `POST /api/emergency/trigger`, şu an isteği kalıcı olarak kaydetmez; yalnızca yanıt oluşturur.
+
+Mesajlaşma ve acil durum tetikleme kayıtlarının kalıcı veritabanı bağlantısı sonraki geliştirme adımlarıdır.
+
+## Yayınlama notu
+
+GitHub Pages yalnızca statik ön yüzü sunar. Express API ve SQL Server kullanan özellikler için ayrıca erişilebilir bir sunucu ve güvenli veritabanı dağıtımı gerekir. Bu dağıtım henüz yapılmadı.

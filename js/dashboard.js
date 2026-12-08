@@ -1,4 +1,38 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    let currentUser;
+    try {
+        const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
+        if (!response.ok) {
+            window.location.replace('auth.html?mode=login');
+            return;
+        }
+        currentUser = (await response.json()).user;
+    } catch {
+        window.location.replace('auth.html?mode=login');
+        return;
+    }
+
+    document.getElementById('currentUserName').textContent = currentUser.fullName || currentUser.username;
+    document.getElementById('currentUsername').textContent = `@${currentUser.username}`;
+    document.getElementById('profileFullName').value = currentUser.fullName || '';
+    document.getElementById('profileUsername').value = `@${currentUser.username}`;
+    document.getElementById('profileEmail').value = currentUser.email;
+    document.getElementById('profilePhone').value = currentUser.phone || '';
+    document.getElementById('bloodTypeSelect').value = currentUser.bloodGroup || '';
+    document.getElementById('shareBloodGroup').checked = Boolean(currentUser.shareBloodGroup);
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        window.location.replace('auth.html?mode=login');
+    });
+
+    async function apiRequest(url, options = {}) {
+        const response = await fetch(url, { credentials: 'same-origin', ...options });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'İstek tamamlanamadı.');
+        return result;
+    }
+
     const navButtons = document.querySelectorAll('[data-view]');
     const views = document.querySelectorAll('.view-section');
 
@@ -6,6 +40,9 @@ document.addEventListener('DOMContentLoaded', () => {
         views.forEach((v) => v.classList.remove('active'));
         const targetView = document.getElementById(`view-${viewName}`);
         if (targetView) targetView.classList.add('active');
+        if (viewName === 'map') {
+            window.requestAnimationFrame(() => maps.forEach((map) => map.invalidateSize()));
+        }
 
         document.querySelectorAll('.nav-item-btn').forEach((btn) => {
             btn.classList.toggle('active', btn.dataset.view === viewName);
@@ -34,91 +71,71 @@ document.addEventListener('DOMContentLoaded', () => {
     updateClock();
     setInterval(updateClock, 30000);
 
-    // Harita Kategori Filtreleri
-    const catChips = document.querySelectorAll('.cat-chip');
-    const mapPins = document.querySelectorAll('.location-pin-group');
-    catChips.forEach((chip) => {
-        chip.addEventListener('click', () => {
-            catChips.forEach((c) => c.classList.remove('active'));
-            chip.classList.add('active');
-            const cat = chip.dataset.cat;
-            mapPins.forEach((pin) => {
-                if (cat === 'all' || pin.dataset.cat === cat) {
-                    pin.classList.remove('dimmed');
-                } else {
-                    pin.classList.add('dimmed');
-                }
-            });
-        });
-    });
+    // Canlı OpenStreetMap görünümü ve isteğe bağlı cihaz konumu.
+    const mapCenter = [41.0082, 28.9784];
+    const mapStatusElements = [
+        document.getElementById('overviewMapStatus'),
+        document.getElementById('fullMapStatus')
+    ].filter(Boolean);
+    const maps = [];
+    const currentPositionMarkers = [];
+    const accuracyCircles = [];
 
-    // Konum Seçimi & Nokta Detay Kartı
-    const locationsData = {
-        hospital: {
-            name: 'Taksim Eğitim ve Araştırma Hastanesi',
-            category: 'Hastane',
-            address: 'Büyükdere Cad. / Şişli, İstanbul',
-            distance: '650 m • Yürüyüş (9 dk)',
-            status: '24 Saat Açık Kayıt',
-            statusClass: 'tag-open',
-            phone: '0 (212) 000 00 00'
-        },
-        police: {
-            name: 'Beyoğlu İlçe Emniyet Müdürlüğü Noktası',
-            category: 'Karakol',
-            address: 'Kemeraltı Cad. / Beyoğlu, İstanbul',
-            distance: '420 m • Yürüyüş (6 dk)',
-            status: 'Kamusal Kurum Kaydı',
-            statusClass: 'tag-open',
-            phone: '155 / 112'
-        },
-        pharmacy: {
-            name: 'Gümüşsuyu Nöbetçi Eczanesi',
-            category: 'Nöbetçi Eczane',
-            address: 'Sıraselviler Cad. No:42, Beyoğlu',
-            distance: '350 m • Yürüyüş (5 dk)',
-            status: 'Doğrulanmış Nöbetçi',
-            statusClass: 'tag-open',
-            phone: '0 (212) 244 00 00'
-        },
-        mosque: {
-            name: 'Cihangir Camii',
-            category: 'Cami',
-            address: 'Cihangir Mah. / Beyoğlu, İstanbul',
-            distance: '290 m • Yürüyüş (4 dk)',
-            status: 'Açıklık Bilgisi Bilinmiyor',
-            statusClass: 'tag-unknown',
-            phone: 'Kayıt Yok'
-        },
-        business: {
-            name: 'Cadde Açık İşletme Noktası',
-            category: 'Açık İşletme',
-            address: 'İstiklal Cad. / Beyoğlu, İstanbul',
-            distance: '180 m • Yürüyüş (2 dk)',
-            status: 'Sağlayıcı Verisi Açık',
-            statusClass: 'tag-open',
-            phone: '0 (212) 250 00 00'
-        }
-    };
-
-    function selectLocation(key) {
-        const loc = locationsData[key];
-        if (!loc) return;
-        document.getElementById('detailName').textContent = loc.name;
-        document.getElementById('detailCategory').textContent = loc.category;
-        document.getElementById('detailAddress').textContent = loc.address;
-        document.getElementById('detailDistance').textContent = loc.distance;
-        document.getElementById('detailPhone').textContent = loc.phone;
-        const badge = document.getElementById('detailStatus');
-        badge.textContent = loc.status;
-        badge.className = `status-tag ${loc.statusClass}`;
+    function setMapStatus(message) {
+        mapStatusElements.forEach((element) => { element.textContent = message; });
     }
 
-    mapPins.forEach((pin) => {
-        pin.addEventListener('click', () => selectLocation(pin.dataset.key));
+    ['overviewMap', 'fullMap'].forEach((mapId) => {
+        const element = document.getElementById(mapId);
+        if (!element || !window.L) return;
+        const map = window.L.map(element).setView(mapCenter, 13);
+        window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap katkıda bulunanlar</a>'
+        }).addTo(map);
+        maps.push(map);
+        currentPositionMarkers.push(null);
+        accuracyCircles.push(null);
     });
-    document.querySelectorAll('.point-item[data-key]').forEach((item) => {
-        item.addEventListener('click', () => selectLocation(item.dataset.key));
+
+    if (!maps.length) {
+        setMapStatus('Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');
+    }
+
+    document.querySelectorAll('[data-locate-me]').forEach((button) => {
+        button.addEventListener('click', () => {
+            if (!navigator.geolocation) {
+                setMapStatus('Bu tarayıcı cihaz konumunu desteklemiyor.');
+                return;
+            }
+            button.disabled = true;
+            setMapStatus('Konum izni bekleniyor…');
+            navigator.geolocation.getCurrentPosition((position) => {
+                const point = [position.coords.latitude, position.coords.longitude];
+                maps.forEach((map, index) => {
+                    map.setView(point, 16);
+                    if (currentPositionMarkers[index]) currentPositionMarkers[index].setLatLng(point);
+                    else currentPositionMarkers[index] = window.L.circleMarker(point, {
+                        radius: 8, color: '#fff', weight: 3, fillColor: '#315c8c', fillOpacity: 1
+                    }).bindPopup('Cihaz konumun').addTo(map);
+                    if (accuracyCircles[index]) accuracyCircles[index].setLatLng(point).setRadius(position.coords.accuracy);
+                    else accuracyCircles[index] = window.L.circle(point, {
+                        radius: position.coords.accuracy, color: '#315c8c', weight: 1,
+                        fillColor: '#315c8c', fillOpacity: 0.1
+                    }).addTo(map);
+                });
+                setMapStatus('Cihaz konumun haritada gösteriliyor. Konum SheWay sunucusuna kaydedilmiyor.');
+                document.querySelectorAll('[data-locate-me]').forEach((item) => { item.disabled = false; });
+            }, (error) => {
+                const message = error.code === error.PERMISSION_DENIED
+                    ? 'Konum izni verilmedi. İstersen tarayıcı ayarlarından izin verip yeniden deneyebilirsin.'
+                    : error.code === error.TIMEOUT
+                        ? 'Konum alınamadı; zaman aşımına uğradı. Yeniden deneyebilirsin.'
+                        : 'Cihaz konumu alınamadı. Konum ayarlarını kontrol edip yeniden dene.';
+                setMapStatus(message);
+                document.querySelectorAll('[data-locate-me]').forEach((item) => { item.disabled = false; });
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        });
     });
 
     // Rota Karşılaştırma Seçimi
@@ -130,33 +147,150 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Kullanıcı Arama (@hazal_ela)
+    // Gerçek kullanıcı araması ve arkadaşlık istekleri.
     const userSearchBtn = document.getElementById('usernameSearchBtn');
     const userSearchInput = document.getElementById('usernameSearchInput');
     const searchResultBox = document.getElementById('usernameSearchResult');
+    const incomingRequests = document.getElementById('incomingFriendRequests');
+    const friendsList = document.getElementById('friendsList');
+    const outgoingRequests = document.getElementById('outgoingFriendRequests');
+
+    function renderRelationshipRow(container, person, label, actions = []) {
+        const card = document.createElement('div');
+        card.className = 'surface-card';
+        card.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:0.75rem;';
+        const details = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = person.fullName || person.username;
+        const handle = document.createElement('div');
+        handle.style.cssText = 'font-size:0.84rem;color:var(--text-secondary);';
+        handle.textContent = `@${person.username}${label ? ` • ${label}` : ''}`;
+        details.append(name, handle);
+        const controls = document.createElement('div');
+        controls.style.cssText = 'display:flex;gap:0.4rem;flex-wrap:wrap;';
+        actions.forEach((action) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = action.primary ? 'btn btn-primary' : 'btn btn-secondary';
+            button.style.cssText = 'padding:0.4rem 0.8rem;font-size:0.82rem;';
+            button.textContent = action.label;
+            button.addEventListener('click', async () => {
+                button.disabled = true;
+                try {
+                    await action.run();
+                    await refreshFriendships();
+                } catch (error) {
+                    button.disabled = false;
+                    window.alert(error.message);
+                }
+            });
+            controls.appendChild(button);
+        });
+        card.append(details, controls);
+        container.appendChild(card);
+    }
+
+    async function refreshFriendships() {
+        try {
+            const result = await apiRequest('/api/friendships');
+            const records = result.friendships;
+            incomingRequests.replaceChildren();
+            friendsList.replaceChildren();
+            outgoingRequests.replaceChildren();
+
+            const incoming = records.filter((item) => item.status === 'pending' && item.addresseeId === currentUser.userId);
+            const outgoing = records.filter((item) => item.status === 'pending' && item.requesterId === currentUser.userId);
+            const accepted = records.filter((item) => item.status === 'accepted');
+
+            if (!incoming.length) incomingRequests.textContent = 'Bekleyen arkadaşlık isteği yok.';
+            incoming.forEach((item) => renderRelationshipRow(incomingRequests, {
+                fullName: item.requesterFullName,
+                username: item.requesterUsername
+            }, 'istek gönderdi', [
+                { label: 'Kabul Et', primary: true, run: () => apiRequest(`/api/friendships/${item.friendshipId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'accept' }) }) },
+                { label: 'Reddet', run: () => apiRequest(`/api/friendships/${item.friendshipId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reject' }) }) }
+            ]));
+
+            if (!accepted.length) friendsList.textContent = 'Henüz arkadaş eklenmemiş.';
+            accepted.forEach((item) => {
+                const isRequester = item.requesterId === currentUser.userId;
+                const otherPerson = isRequester
+                    ? { fullName: item.addresseeFullName, username: item.addresseeUsername }
+                    : { fullName: item.requesterFullName, username: item.requesterUsername };
+                renderRelationshipRow(friendsList, otherPerson, 'arkadaş', [
+                    { label: 'Arkadaşlıktan Çıkar', run: () => apiRequest(`/api/friendships/${item.friendshipId}`, { method: 'DELETE' }) }
+                ]);
+            });
+
+            if (!outgoing.length) outgoingRequests.textContent = 'Gönderilmiş bekleyen istek yok.';
+            outgoing.forEach((item) => renderRelationshipRow(outgoingRequests, {
+                fullName: item.addresseeFullName,
+                username: item.addresseeUsername
+            }, 'istek bekliyor', [
+                { label: 'İsteği Geri Çek', run: () => apiRequest(`/api/friendships/${item.friendshipId}`, { method: 'DELETE' }) }
+            ]));
+        } catch (error) {
+            [incomingRequests, friendsList, outgoingRequests].forEach((container) => {
+                container.textContent = error.message;
+            });
+        }
+    }
 
     if (userSearchBtn && userSearchInput && searchResultBox) {
-        userSearchBtn.addEventListener('click', () => {
-            const q = userSearchInput.value.trim() || '@hazal_ela';
-            const cleanHandle = q.startsWith('@') ? q : `@${q}`;
-            searchResultBox.innerHTML = `
-        <div class="surface-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
-          <div style="display:flex;align-items:center;gap:0.85rem;">
-            <div class="avatar-circle">EL</div>
-            <div>
-              <strong>Elanur Çiçek</strong>
-              <div style="font-size:0.84rem;color:var(--text-secondary);">${cleanHandle}</div>
-            </div>
-          </div>
-          <button type="button" class="btn btn-primary" id="sendFriendReqBtn">Arkadaş Ekle</button>
-        </div>
-      `;
-            document.getElementById('sendFriendReqBtn').addEventListener('click', (ev) => {
-                ev.target.textContent = 'İstek Gönderildi';
-                ev.target.disabled = true;
-            });
+        userSearchBtn.addEventListener('click', async () => {
+            const username = userSearchInput.value.trim();
+            searchResultBox.replaceChildren();
+            if (!username) {
+                searchResultBox.textContent = 'Aramak için kullanıcı adını gir.';
+                return;
+            }
+            userSearchBtn.disabled = true;
+            try {
+                const result = await apiRequest(`/api/users/search?username=${encodeURIComponent(username)}`);
+                if (!result.users.length) {
+                    searchResultBox.textContent = 'Bu kullanıcı bulunamadı.';
+                    return;
+                }
+                const person = result.users[0];
+                const card = document.createElement('div');
+                card.className = 'surface-card';
+                card.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:1rem;';
+                const info = document.createElement('div');
+                const name = document.createElement('strong');
+                name.textContent = person.fullName || person.username;
+                const handle = document.createElement('div');
+                handle.style.cssText = 'font-size:0.84rem;color:var(--text-secondary);';
+                handle.textContent = `@${person.username}`;
+                info.append(name, handle);
+                const addButton = document.createElement('button');
+                addButton.type = 'button';
+                addButton.className = 'btn btn-primary';
+                addButton.textContent = 'Arkadaş Ekle';
+                addButton.addEventListener('click', async () => {
+                    addButton.disabled = true;
+                    try {
+                        await apiRequest('/api/friendships', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ username: person.username })
+                        });
+                        addButton.textContent = 'İstek Gönderildi';
+                        await refreshFriendships();
+                    } catch (error) {
+                        addButton.disabled = false;
+                        addButton.textContent = error.message;
+                    }
+                });
+                card.append(info, addButton);
+                searchResultBox.appendChild(card);
+            } catch (error) {
+                searchResultBox.textContent = error.message;
+            } finally {
+                userSearchBtn.disabled = false;
+            }
         });
     }
+    refreshFriendships();
 
     // Özel Mesajlaşma (DM)
     const chatForm = document.getElementById('chatForm');
@@ -171,7 +305,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const nowTime = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
             const msgDiv = document.createElement('div');
             msgDiv.className = 'bubble outgoing';
-            msgDiv.innerHTML = `${text}<span class="bubble-meta">${nowTime} • İletildi</span>`;
+            msgDiv.appendChild(document.createTextNode(text));
+            const meta = document.createElement('span');
+            meta.className = 'bubble-meta';
+            meta.textContent = `${nowTime} • İletildi`;
+            msgDiv.appendChild(meta);
             chatMessages.appendChild(msgDiv);
             chatMessages.scrollTop = chatMessages.scrollHeight;
             chatInput.value = '';
@@ -312,46 +450,123 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Acil Durum Kişisi Ekleme (Kişilerim)
+    // Acil durum kişilerini hesaba bağlı olarak yönet.
     const addEmergencyForm = document.getElementById('addEmergencyForm');
     const emergencyList = document.getElementById('emergencyContactsList');
-    if (addEmergencyForm && emergencyList) {
-        addEmergencyForm.addEventListener('submit', (e) => {
-            e.preventDefault();
-            const name = document.getElementById('emName').value.trim();
-            const phone = document.getElementById('emPhone').value.trim();
-            const rel = document.getElementById('emRel').value.trim();
-            const prio = document.getElementById('emPrio').value;
-            if (!name || !phone) return;
+    const emergencyFeedback = document.getElementById('emergencyContactsFeedback');
 
-            const card = document.createElement('div');
-            card.className = 'surface-card';
-            card.style.marginBottom = '0.75rem';
-            card.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;">
-          <div>
-            <strong>${name}</strong> <span class="status-tag tag-open">${prio}. Öncelik</span>
-            <div style="font-size:0.84rem;color:var(--text-secondary);">${rel || 'Yakın'} • ${phone}</div>
-          </div>
-          <button type="button" class="btn btn-secondary remove-em-btn">Sil</button>
-        </div>
-      `;
-            card.querySelector('.remove-em-btn').addEventListener('click', () => card.remove());
-            emergencyList.appendChild(card);
-            addEmergencyForm.reset();
-        });
+    async function loadEmergencyContacts() {
+        try {
+            const result = await apiRequest('/api/emergency-contacts');
+            emergencyList.replaceChildren();
+            if (!result.contacts.length) {
+                emergencyList.textContent = 'Henüz acil durum kişisi eklenmemiş.';
+                return;
+            }
+            result.contacts.forEach((contact) => {
+                const card = document.createElement('div');
+                card.className = 'surface-card';
+                card.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.75rem;';
+                const info = document.createElement('div');
+                const name = document.createElement('strong');
+                name.textContent = contact.contactName;
+                const priority = document.createElement('span');
+                priority.className = 'status-tag tag-open';
+                priority.textContent = `${contact.priorityOrder}. Öncelik`;
+                const details = document.createElement('div');
+                details.style.cssText = 'font-size:0.84rem;color:var(--text-secondary);';
+                details.textContent = `${contact.relationship || 'Yakın'} • ${contact.phone}`;
+                info.append(name, document.createTextNode(' '), priority, details);
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'btn btn-secondary';
+                removeButton.textContent = 'Sil';
+                removeButton.addEventListener('click', async () => {
+                    try {
+                        await apiRequest(`/api/emergency-contacts/${contact.contactId}`, { method: 'DELETE' });
+                        await loadEmergencyContacts();
+                    } catch (error) {
+                        emergencyFeedback.className = 'feedback-box error';
+                        emergencyFeedback.textContent = error.message;
+                    }
+                });
+                card.append(info, removeButton);
+                emergencyList.appendChild(card);
+            });
+        } catch (error) {
+            emergencyList.textContent = error.message;
+        }
     }
 
-    // Profil & Kan Grubu Kaydetme
+    if (addEmergencyForm && emergencyList) {
+        addEmergencyForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const submitButton = addEmergencyForm.querySelector('[type="submit"]');
+            submitButton.disabled = true;
+            emergencyFeedback.className = 'feedback-box';
+            emergencyFeedback.textContent = '';
+            try {
+                await apiRequest('/api/emergency-contacts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contactName: document.getElementById('emName').value.trim(),
+                        phone: document.getElementById('emPhone').value.trim(),
+                        relationship: document.getElementById('emRel').value.trim(),
+                        priorityOrder: Number(document.getElementById('emPrio').value)
+                    })
+                });
+                addEmergencyForm.reset();
+                emergencyFeedback.className = 'feedback-box success';
+                emergencyFeedback.textContent = 'Acil durum kişisi kaydedildi.';
+                await loadEmergencyContacts();
+            } catch (error) {
+                emergencyFeedback.className = 'feedback-box error';
+                emergencyFeedback.textContent = error.message;
+            } finally {
+                submitButton.disabled = false;
+            }
+        });
+    }
+    loadEmergencyContacts();
+
+    // Profil ve kan grubu tercihlerini sunucuya kaydet.
     const saveProfileBtn = document.getElementById('saveProfileBtn');
     const profileSavedMsg = document.getElementById('profileSavedMsg');
     if (saveProfileBtn && profileSavedMsg) {
-        saveProfileBtn.addEventListener('click', () => {
-            const bt = document.getElementById('bloodTypeSelect').value;
-            profileSavedMsg.textContent = bt
-                ? `Profil güncellendi. Kan grubu (${bt}) yalnızca acil durum izninle saklandı.`
-                : 'Profil bilgileri güncellendi.';
-            profileSavedMsg.style.display = 'block';
+        saveProfileBtn.addEventListener('click', async () => {
+            const payload = {
+                fullName: document.getElementById('profileFullName').value.trim(),
+                username: document.getElementById('profileUsername').value.trim(),
+                phone: document.getElementById('profilePhone').value.trim(),
+                bloodGroup: document.getElementById('bloodTypeSelect').value,
+                shareBloodGroup: document.getElementById('shareBloodGroup').checked
+            };
+            saveProfileBtn.disabled = true;
+            profileSavedMsg.className = 'feedback-box pending';
+            profileSavedMsg.textContent = 'Kaydediliyor…';
+            try {
+                const response = await fetch('/api/profile', {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Profil kaydedilemedi.');
+
+                currentUser = result.user;
+                document.getElementById('profileUsername').value = `@${currentUser.username}`;
+                document.getElementById('currentUserName').textContent = currentUser.fullName || currentUser.username;
+                document.getElementById('currentUsername').textContent = `@${currentUser.username}`;
+                profileSavedMsg.className = 'feedback-box success';
+                profileSavedMsg.textContent = 'Profil bilgileri veritabanına kaydedildi.';
+            } catch (error) {
+                profileSavedMsg.className = 'feedback-box error';
+                profileSavedMsg.textContent = error.message || 'Sunucuya ulaşılamadı.';
+            } finally {
+                saveProfileBtn.disabled = false;
+            }
         });
     }
 });

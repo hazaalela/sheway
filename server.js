@@ -1,32 +1,911 @@
+require('dotenv').config();
+
 const express = require('express');
 const path = require('path');
+const crypto = require('node:crypto');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { OAuth2Client } = require('google-auth-library');
+const { sql, getPool, checkDatabaseConnection } = require('./db');
+const { sendVerificationEmail, sendPasswordResetEmail } = require('./mailer');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
-app.use(express.static(path.join(__dirname)));
+
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret || Buffer.byteLength(jwtSecret) < 32 || jwtSecret.startsWith('replace-with-')) {
+  throw new Error('.env dosyasında en az 32 baytlık, rastgele bir JWT_SECRET oluşturun.');
+}
+
+const tokenCookieName = 'sheway_token';
+const googleClientId = process.env.GOOGLE_CLIENT_ID || '';
+const googleAuthClient = new OAuth2Client();
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+  path: '/',
+  maxAge: 7 * 24 * 60 * 60 * 1000
+};
+
+function readAuthToken(req) {
+  const cookie = (req.headers.cookie || '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${tokenCookieName}=`));
+
+  return cookie ? decodeURIComponent(cookie.slice(tokenCookieName.length + 1)) : null;
+}
+
+async function requireAuth(req, res, next) {
+  let token;
+  try {
+    token = readAuthToken(req);
+  } catch {
+    return res.status(401).json({ error: 'Oturum bilgisi geçersiz.' });
+  }
+  if (!token) {
+    return res.status(401).json({ error: 'Oturum açmanız gerekiyor.' });
+  }
+
+  try {
+    const payload = jwt.verify(token, jwtSecret);
+    const userId = Number(payload.sub);
+    if (!Number.isSafeInteger(userId) || userId < 1) {
+      return res.status(401).json({ error: 'Oturum geçersiz.' });
+    }
+
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, userId)
+      .query("SELECT token_version AS tokenVersion FROM dbo.users WHERE user_id = @userId AND account_status = N'active'");
+    if (!result.recordset[0] || result.recordset[0].tokenVersion !== payload.tokenVersion) {
+      return res.status(401).json({ error: 'Oturum geçersiz veya süresi dolmuş.' });
+    }
+    req.userId = userId;
+    return next();
+  } catch (error) {
+    if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Oturum süresi dolmuş veya geçersiz.' });
+    }
+    console.error('Oturum doğrulaması başarısız:', error.message);
+    return res.status(503).json({ error: 'Oturum doğrulanamadı.' });
+  }
+}
+
+function hashActionToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+async function createActionToken(pool, userId, purpose, lifetimeMinutes) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const tokenHash = hashActionToken(token);
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, userId)
+      .input('purpose', sql.NVarChar(30), purpose)
+      .query(`UPDATE dbo.auth_tokens SET used_at = SYSUTCDATETIME()
+              WHERE user_id = @userId AND purpose = @purpose AND used_at IS NULL`);
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, userId)
+      .input('purpose', sql.NVarChar(30), purpose)
+      .input('tokenHash', sql.Char(64), tokenHash)
+      .input('lifetimeMinutes', sql.Int, lifetimeMinutes)
+      .query(`INSERT INTO dbo.auth_tokens (user_id, purpose, token_hash, expires_at)
+              VALUES (@userId, @purpose, @tokenHash, DATEADD(MINUTE, @lifetimeMinutes, SYSUTCDATETIME()))`);
+    await transaction.commit();
+    return token;
+  } catch (error) {
+    try { await transaction.rollback(); } catch { /* İşlem kapanmış olabilir. */ }
+    throw error;
+  }
+}
+
+function makeTokenPageUrl(mode, token) {
+  const baseUrl = process.env.APP_BASE_URL || `http://localhost:${PORT}`;
+  const url = new URL('/auth.html', baseUrl);
+  url.searchParams.set('mode', mode);
+  url.hash = new URLSearchParams({ token }).toString();
+  return url.toString();
+}
+
+function issueAuthCookie(res, user) {
+  const token = jwt.sign(
+    { username: user.username, tokenVersion: user.tokenVersion ?? 0 },
+    jwtSecret,
+    { subject: String(user.userId), expiresIn: '7d' }
+  );
+  res.cookie(tokenCookieName, token, cookieOptions);
+}
+
+function userSummary(user) {
+  return {
+    userId: user.userId,
+    username: user.username,
+    email: user.email,
+    fullName: user.fullName,
+    phone: user.phone
+  };
+}
+
+if (process.env.NODE_ENV === 'production'
+    && (process.env.EMAIL_TRANSPORT || 'smtp') !== 'smtp') {
+  throw new Error('Üretim ortamında EMAIL_TRANSPORT=smtp olarak ayarlanmalıdır.');
+}
 
 // Sağlık / Durum kontrolü
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'SheWay API', database: 'SheWayDB' });
+app.get('/api/health', async (req, res) => {
+  try {
+    const databaseName = await checkDatabaseConnection();
+    res.json({
+      ok: true,
+      service: 'SheWay API',
+      database: { connected: true, name: databaseName }
+    });
+  } catch (error) {
+    console.error('Veritabanı bağlantı kontrolü başarısız:', error.message);
+    res.status(503).json({
+      ok: false,
+      service: 'SheWay API',
+      database: { connected: false }
+    });
+  }
 });
 
-// Kullanıcı adı ile arama (@hazal_ela vb.)
-app.get('/api/users/search', (req, res) => {
-  const query = (req.query.username || '').trim().toLowerCase();
-  const sampleUsers = [
-    { id: 1, full_name: 'Elanur Çiçek', username: '@hazal_ela' },
-    { id: 2, full_name: 'Rabia Çakır', username: '@rabia_c' },
-    { id: 3, full_name: 'Azra', username: '@azra_k' }
-  ];
+app.get('/api/config', (req, res) => {
+  res.json({ googleClientId: googleClientId || null });
+});
 
-  const normalized = query.startsWith('@') ? query : `@${query}`;
-  const matches = query
-    ? sampleUsers.filter((u) => u.username.toLowerCase().includes(normalized))
-    : sampleUsers;
+// Kayıt: parola özeti ve profil bilgileri tek transaction içinde kaydedilir.
+app.post('/api/auth/register', async (req, res) => {
+  const body = req.body || {};
+  const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+  const username = typeof body.username === 'string'
+    ? body.username.trim().replace(/^@/, '').toLowerCase()
+    : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const passwordConfirm = typeof body.passwordConfirm === 'string' ? body.passwordConfirm : '';
 
-  res.json({ users: matches });
+  if (fullName.length < 2 || fullName.length > 120) {
+    return res.status(400).json({ error: 'Ad soyad 2–120 karakter olmalıdır.' });
+  }
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+    return res.status(400).json({ error: 'Kullanıcı adı 3–30 karakter olmalı; harf, sayı ve alt çizgi içerebilir.' });
+  }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Geçerli bir e-posta adresi girin.' });
+  }
+  if (phone.length < 7 || phone.length > 30) {
+    return res.status(400).json({ error: 'Telefon numarası 7–30 karakter olmalıdır.' });
+  }
+  if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Şifre en az 8 karakter olmalı ve 72 baytı aşmamalıdır.' });
+  }
+  if (password !== passwordConfirm) {
+    return res.status(400).json({ error: 'Şifre tekrarı eşleşmiyor.' });
+  }
+  if (body.termsAccepted !== true) {
+    return res.status(400).json({ error: 'Devam etmek için kullanım koşullarını kabul etmelisiniz.' });
+  }
+
+  let transaction;
+  try {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const pool = await getPool();
+    transaction = new sql.Transaction(pool);
+    await transaction.begin();
+
+    const userResult = await new sql.Request(transaction)
+      .input('username', sql.NVarChar(30), username)
+      .input('email', sql.NVarChar(254), email)
+      .input('passwordHash', sql.NVarChar(255), passwordHash)
+      .query(`
+        INSERT INTO dbo.users (username, email, password_hash, terms_accepted_at)
+        OUTPUT INSERTED.user_id AS userId
+        VALUES (@username, @email, @passwordHash, SYSUTCDATETIME())
+      `);
+
+    const userId = userResult.recordset[0].userId;
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, userId)
+      .input('fullName', sql.NVarChar(120), fullName)
+      .input('phone', sql.NVarChar(30), phone)
+      .query('INSERT INTO dbo.profiles (user_id, full_name, phone) VALUES (@userId, @fullName, @phone)');
+
+    await transaction.commit();
+    const user = { userId, username, email, fullName, phone, tokenVersion: 0 };
+    const verificationToken = await createActionToken(pool, userId, 'email_verification', 24 * 60);
+    let emailSent = false;
+    let emailDelivery = null;
+    try {
+      const sent = await sendVerificationEmail(email, makeTokenPageUrl('verify', verificationToken));
+      emailSent = true;
+      emailDelivery = sent.mode;
+    } catch (mailError) {
+      console.error('Doğrulama e-postası gönderilemedi:', mailError.message);
+    }
+    return res.status(201).json({
+      ok: true,
+      verificationRequired: true,
+      emailSent,
+      emailDelivery,
+      message: emailSent
+        ? 'Hesap oluşturuldu. Devam etmek için e-posta adresini doğrula.'
+        : 'Hesap oluşturuldu ancak doğrulama e-postası gönderilemedi. Yeniden gönderme seçeneğini kullan.',
+      user: userSummary(user)
+    });
+  } catch (error) {
+    if (transaction) {
+      try { await transaction.rollback(); } catch { /* İşlem kapanmış olabilir. */ }
+    }
+    if (error.number === 2601 || error.number === 2627) {
+      return res.status(409).json({ error: 'Bu e-posta adresi veya kullanıcı adı zaten kullanılıyor.' });
+    }
+    console.error('Kayıt işlemi başarısız:', error.message);
+    return res.status(500).json({ error: 'Kayıt sırasında beklenmeyen bir hata oluştu.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!email || !password) {
+    return res.status(400).json({ error: 'E-posta adresi ve şifre gereklidir.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('email', sql.NVarChar(254), email)
+      .query(`
+        SELECT u.user_id AS userId, u.username, u.email, u.password_hash AS passwordHash,
+               u.email_verified AS emailVerified, u.token_version AS tokenVersion,
+               p.full_name AS fullName, p.phone
+        FROM dbo.users AS u
+        LEFT JOIN dbo.profiles AS p ON p.user_id = u.user_id
+        WHERE u.email = @email AND u.account_status = N'active'
+      `);
+    const user = result.recordset[0];
+    const passwordMatches = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
+    if (!passwordMatches) {
+      return res.status(401).json({ error: 'E-posta adresi veya şifre hatalı.' });
+    }
+    if (!user.emailVerified) {
+      return res.status(403).json({ error: 'E-posta adresini doğrula. Gerekirse doğrulama bağlantısını yeniden iste.' });
+    }
+
+    issueAuthCookie(res, user);
+    return res.json({ ok: true, user: userSummary(user) });
+  } catch (error) {
+    console.error('Giriş işlemi başarısız:', error.message);
+    return res.status(500).json({ error: 'Giriş sırasında beklenmeyen bir hata oluştu.' });
+  }
+});
+
+app.post('/api/auth/verify-email', async (req, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    return res.status(400).json({ error: 'Doğrulama bağlantısı geçersiz veya süresi dolmuş.' });
+  }
+
+  let transaction;
+  try {
+    const pool = await getPool();
+    transaction = new sql.Transaction(pool);
+    await transaction.begin();
+    const result = await new sql.Request(transaction)
+      .input('tokenHash', sql.Char(64), hashActionToken(token))
+      .query(`
+        UPDATE dbo.auth_tokens
+        SET used_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.user_id AS userId
+        WHERE token_hash = @tokenHash AND purpose = N'email_verification'
+          AND used_at IS NULL AND expires_at > SYSUTCDATETIME()
+      `);
+    const userId = result.recordset[0]?.userId;
+    if (!userId) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Doğrulama bağlantısı geçersiz veya süresi dolmuş.' });
+    }
+
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, userId)
+      .query('UPDATE dbo.users SET email_verified = 1 WHERE user_id = @userId');
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, userId)
+      .query(`UPDATE dbo.auth_tokens SET used_at = SYSUTCDATETIME()
+              WHERE user_id = @userId AND purpose = N'email_verification' AND used_at IS NULL`);
+    await transaction.commit();
+    return res.json({ ok: true, message: 'E-posta adresin doğrulandı. Giriş yapabilirsin.' });
+  } catch (error) {
+    if (transaction) {
+      try { await transaction.rollback(); } catch { /* İşlem kapanmış olabilir. */ }
+    }
+    console.error('E-posta doğrulama başarısız:', error.message);
+    return res.status(500).json({ error: 'E-posta doğrulaması yapılamadı.' });
+  }
+});
+
+app.post('/api/auth/resend-verification', async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const genericResponse = {
+    ok: true,
+    message: 'Hesap bu e-postayla kayıtlıysa yeni bir doğrulama bağlantısı gönderildi.'
+  };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return res.json(genericResponse);
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('email', sql.NVarChar(254), email)
+      .query(`SELECT user_id AS userId FROM dbo.users
+              WHERE email = @email AND email_verified = 0 AND account_status = N'active'`);
+    const user = result.recordset[0];
+    if (user) {
+      const token = await createActionToken(pool, user.userId, 'email_verification', 24 * 60);
+      await sendVerificationEmail(email, makeTokenPageUrl('verify', token));
+    }
+  } catch (error) {
+    console.error('Doğrulama bağlantısı yeniden gönderilemedi:', error.message);
+  }
+  return res.json(genericResponse);
+});
+
+app.post('/api/auth/password/forgot', async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const genericResponse = {
+    ok: true,
+    message: 'Hesap bu e-postayla kayıtlıysa şifre yenileme bağlantısı gönderildi.'
+  };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return res.json(genericResponse);
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('email', sql.NVarChar(254), email)
+      .query(`SELECT user_id AS userId FROM dbo.users
+              WHERE email = @email AND email_verified = 1 AND account_status = N'active'`);
+    const user = result.recordset[0];
+    if (user) {
+      const token = await createActionToken(pool, user.userId, 'password_reset', 60);
+      await sendPasswordResetEmail(email, makeTokenPageUrl('reset', token));
+    }
+  } catch (error) {
+    console.error('Şifre yenileme bağlantısı gönderilemedi:', error.message);
+  }
+  return res.json(genericResponse);
+});
+
+app.post('/api/auth/password/reset', async (req, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const passwordConfirm = typeof req.body?.passwordConfirm === 'string' ? req.body.passwordConfirm : '';
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    return res.status(400).json({ error: 'Şifre yenileme bağlantısı geçersiz veya süresi dolmuş.' });
+  }
+  if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Şifre en az 8 karakter olmalı ve 72 baytı aşmamalıdır.' });
+  }
+  if (password !== passwordConfirm) {
+    return res.status(400).json({ error: 'Şifre tekrarı eşleşmiyor.' });
+  }
+
+  let transaction;
+  try {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const pool = await getPool();
+    transaction = new sql.Transaction(pool);
+    await transaction.begin();
+    const result = await new sql.Request(transaction)
+      .input('tokenHash', sql.Char(64), hashActionToken(token))
+      .query(`
+        UPDATE dbo.auth_tokens
+        SET used_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.user_id AS userId
+        WHERE token_hash = @tokenHash AND purpose = N'password_reset'
+          AND used_at IS NULL AND expires_at > SYSUTCDATETIME()
+      `);
+    const userId = result.recordset[0]?.userId;
+    if (!userId) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Şifre yenileme bağlantısı geçersiz veya süresi dolmuş.' });
+    }
+
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, userId)
+      .input('passwordHash', sql.NVarChar(255), passwordHash)
+      .query(`UPDATE dbo.users SET password_hash = @passwordHash,
+              token_version = token_version + 1 WHERE user_id = @userId`);
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, userId)
+      .query(`UPDATE dbo.auth_tokens SET used_at = SYSUTCDATETIME()
+              WHERE user_id = @userId AND used_at IS NULL`);
+    await transaction.commit();
+    return res.json({ ok: true, message: 'Şifren yenilendi. Yeni şifrenle giriş yapabilirsin.' });
+  } catch (error) {
+    if (transaction) {
+      try { await transaction.rollback(); } catch { /* İşlem kapanmış olabilir. */ }
+    }
+    console.error('Şifre yenileme başarısız:', error.message);
+    return res.status(500).json({ error: 'Şifre yenilenemedi.' });
+  }
+});
+
+app.post('/api/auth/google', async (req, res) => {
+  if (!googleClientId) {
+    return res.status(503).json({ error: 'Google girişi henüz yapılandırılmadı.' });
+  }
+  const credential = typeof req.body?.credential === 'string' ? req.body.credential : '';
+  if (!credential || credential.length > 10000) {
+    return res.status(400).json({ error: 'Google kimlik bilgisi geçersiz.' });
+  }
+
+  try {
+    const ticket = await googleAuthClient.verifyIdToken({ idToken: credential, audience: googleClientId });
+    const googleUser = ticket.getPayload();
+    if (!googleUser?.sub || !googleUser.email || googleUser.email_verified !== true) {
+      return res.status(401).json({ error: 'Google hesabının doğrulanmış e-posta bilgisi gerekli.' });
+    }
+
+    const pool = await getPool();
+    let result = await pool.request()
+      .input('provider', sql.NVarChar(30), 'google')
+      .input('providerSubject', sql.NVarChar(255), googleUser.sub)
+      .query(`
+        SELECT u.user_id AS userId, u.username, u.email, u.token_version AS tokenVersion,
+               p.full_name AS fullName, p.phone
+        FROM dbo.oauth_accounts AS oa
+        JOIN dbo.users AS u ON u.user_id = oa.user_id
+        LEFT JOIN dbo.profiles AS p ON p.user_id = u.user_id
+        WHERE oa.provider = @provider AND oa.provider_subject = @providerSubject
+          AND u.account_status = N'active'
+      `);
+    let user = result.recordset[0];
+
+    if (!user) {
+      const email = googleUser.email.trim().toLowerCase();
+      const byEmail = await pool.request()
+        .input('email', sql.NVarChar(254), email)
+        .query(`SELECT u.user_id AS userId, u.username, u.email, u.token_version AS tokenVersion,
+                       p.full_name AS fullName, p.phone
+                FROM dbo.users AS u LEFT JOIN dbo.profiles AS p ON p.user_id = u.user_id
+                WHERE u.email = @email AND u.account_status = N'active'`);
+      user = byEmail.recordset[0];
+
+      if (!user && req.body?.termsAccepted !== true) {
+        return res.status(400).json({ error: 'Yeni hesap oluşturmak için kullanım koşullarını kabul etmelisiniz.' });
+      }
+
+      const transaction = new sql.Transaction(pool);
+      await transaction.begin();
+      try {
+        if (!user) {
+          const base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 16) || 'user';
+          const suffix = crypto.createHash('sha256').update(googleUser.sub).digest('hex').slice(0, 8);
+          const username = `${base}_${suffix}`;
+          const inserted = await new sql.Request(transaction)
+            .input('username', sql.NVarChar(30), username)
+            .input('email', sql.NVarChar(254), email)
+            .query(`INSERT INTO dbo.users (username, email, password_hash, email_verified, terms_accepted_at)
+                    OUTPUT INSERTED.user_id AS userId, INSERTED.token_version AS tokenVersion
+                    VALUES (@username, @email, NULL, 1, SYSUTCDATETIME())`);
+          const userId = inserted.recordset[0].userId;
+          const fullName = String(googleUser.name || username).slice(0, 120);
+          await new sql.Request(transaction)
+            .input('userId', sql.Int, userId)
+            .input('fullName', sql.NVarChar(120), fullName)
+            .query('INSERT INTO dbo.profiles (user_id, full_name) VALUES (@userId, @fullName)');
+          user = { userId, username, email, fullName, phone: null, tokenVersion: 0 };
+        } else if (!user.emailVerified) {
+          await new sql.Request(transaction)
+            .input('userId', sql.Int, user.userId)
+            .query('UPDATE dbo.users SET email_verified = 1 WHERE user_id = @userId');
+        }
+
+        await new sql.Request(transaction)
+          .input('userId', sql.Int, user.userId)
+          .input('provider', sql.NVarChar(30), 'google')
+          .input('providerSubject', sql.NVarChar(255), googleUser.sub)
+          .query('INSERT INTO dbo.oauth_accounts (user_id, provider, provider_subject) VALUES (@userId, @provider, @providerSubject)');
+        await transaction.commit();
+      } catch (error) {
+        try { await transaction.rollback(); } catch { /* İşlem kapanmış olabilir. */ }
+        throw error;
+      }
+    }
+
+    issueAuthCookie(res, user);
+    return res.json({ ok: true, user: userSummary(user) });
+  } catch (error) {
+    console.error('Google girişi başarısız:', error.message);
+    return res.status(401).json({ error: 'Google ile giriş doğrulanamadı.' });
+  }
+});
+
+app.get('/api/auth/me', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        SELECT u.user_id AS userId, u.username, u.email,
+               p.full_name AS fullName, p.phone,
+               p.blood_group AS bloodGroup, p.share_blood_group AS shareBloodGroup
+        FROM dbo.users AS u
+        LEFT JOIN dbo.profiles AS p ON p.user_id = u.user_id
+        WHERE u.user_id = @userId AND u.account_status = N'active'
+      `);
+    if (!result.recordset[0]) {
+      res.clearCookie(tokenCookieName, { ...cookieOptions, maxAge: undefined });
+      return res.status(401).json({ error: 'Hesap bulunamadı veya etkin değil.' });
+    }
+    return res.json({ ok: true, user: result.recordset[0] });
+  } catch (error) {
+    console.error('Oturum kontrolü başarısız:', error.message);
+    return res.status(500).json({ error: 'Oturum kontrolü yapılamadı.' });
+  }
+});
+
+app.put('/api/profile', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+  const username = typeof body.username === 'string'
+    ? body.username.trim().replace(/^@/, '').toLowerCase()
+    : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const bloodGroup = body.bloodGroup === '' || body.bloodGroup == null ? null : body.bloodGroup;
+  const shareBloodGroup = body.shareBloodGroup;
+  const allowedBloodGroups = new Set(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
+
+  if (fullName.length < 2 || fullName.length > 120) {
+    return res.status(400).json({ error: 'Ad soyad 2–120 karakter olmalıdır.' });
+  }
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+    return res.status(400).json({ error: 'Kullanıcı adı 3–30 karakter olmalı; harf, sayı ve alt çizgi içerebilir.' });
+  }
+  if (phone.length < 7 || phone.length > 30) {
+    return res.status(400).json({ error: 'Telefon numarası 7–30 karakter olmalıdır.' });
+  }
+  if (bloodGroup !== null && !allowedBloodGroups.has(bloodGroup)) {
+    return res.status(400).json({ error: 'Seçilen kan grubu geçerli değil.' });
+  }
+  if (typeof shareBloodGroup !== 'boolean' || (shareBloodGroup && !bloodGroup)) {
+    return res.status(400).json({ error: 'Kan grubu paylaşımı için geçerli bir kan grubu seçin.' });
+  }
+
+  let transaction;
+  try {
+    const pool = await getPool();
+    transaction = new sql.Transaction(pool);
+    await transaction.begin();
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, req.userId)
+      .input('username', sql.NVarChar(30), username)
+      .query('UPDATE dbo.users SET username = @username WHERE user_id = @userId');
+    await new sql.Request(transaction)
+      .input('userId', sql.Int, req.userId)
+      .input('fullName', sql.NVarChar(120), fullName)
+      .input('phone', sql.NVarChar(30), phone)
+      .input('bloodGroup', sql.NVarChar(3), bloodGroup)
+      .input('shareBloodGroup', sql.Bit, shareBloodGroup)
+      .query(`
+        UPDATE dbo.profiles
+        SET full_name = @fullName, phone = @phone, blood_group = @bloodGroup,
+            share_blood_group = @shareBloodGroup, updated_at = SYSUTCDATETIME()
+        WHERE user_id = @userId
+      `);
+    await transaction.commit();
+
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        SELECT u.user_id AS userId, u.username, u.email,
+               p.full_name AS fullName, p.phone,
+               p.blood_group AS bloodGroup, p.share_blood_group AS shareBloodGroup
+        FROM dbo.users AS u
+        JOIN dbo.profiles AS p ON p.user_id = u.user_id
+        WHERE u.user_id = @userId
+      `);
+    return res.json({ ok: true, user: result.recordset[0] });
+  } catch (error) {
+    if (transaction) {
+      try { await transaction.rollback(); } catch { /* İşlem kapanmış olabilir. */ }
+    }
+    if (error.number === 2601 || error.number === 2627) {
+      return res.status(409).json({ error: 'Bu kullanıcı adı zaten kullanılıyor.' });
+    }
+    console.error('Profil güncellemesi başarısız:', error.message);
+    return res.status(500).json({ error: 'Profil güncellenemedi.' });
+  }
+});
+
+app.get('/api/users/search', requireAuth, async (req, res) => {
+  const rawUsername = typeof req.query.username === 'string' ? req.query.username.trim() : '';
+  const username = rawUsername.replace(/^@/, '').toLowerCase();
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+    return res.status(400).json({ error: '3–30 karakterlik bir kullanıcı adı girin.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('username', sql.NVarChar(30), username)
+      .input('currentUserId', sql.Int, req.userId)
+      .query(`
+        SELECT TOP (1) u.user_id AS userId, u.username, p.full_name AS fullName
+        FROM dbo.users AS u
+        LEFT JOIN dbo.profiles AS p ON p.user_id = u.user_id
+        WHERE u.username = @username AND u.user_id <> @currentUserId
+          AND u.account_status = N'active'
+      `);
+    return res.json({ users: result.recordset });
+  } catch (error) {
+    console.error('Kullanıcı araması başarısız:', error.message);
+    return res.status(500).json({ error: 'Kullanıcı araması yapılamadı.' });
+  }
+});
+
+app.post('/api/friendships', requireAuth, async (req, res) => {
+  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const username = rawUsername.replace(/^@/, '').toLowerCase();
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+    return res.status(400).json({ error: 'Geçerli bir kullanıcı adı girin.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const targetResult = await pool.request()
+      .input('username', sql.NVarChar(30), username)
+      .query("SELECT user_id AS userId FROM dbo.users WHERE username = @username AND account_status = N'active'");
+    const target = targetResult.recordset[0];
+    if (!target) return res.status(404).json({ error: 'Bu kullanıcı bulunamadı.' });
+    if (target.userId === req.userId) return res.status(400).json({ error: 'Kendinize istek gönderemezsiniz.' });
+
+    const existingResult = await pool.request()
+      .input('currentUserId', sql.Int, req.userId)
+      .input('targetUserId', sql.Int, target.userId)
+      .query(`
+        SELECT TOP (1) friendship_id AS friendshipId, requester_id AS requesterId,
+               addressee_id AS addresseeId, status
+        FROM dbo.friendships
+        WHERE (requester_id = @currentUserId AND addressee_id = @targetUserId)
+           OR (requester_id = @targetUserId AND addressee_id = @currentUserId)
+        ORDER BY CASE status WHEN N'accepted' THEN 0 WHEN N'pending' THEN 1 ELSE 2 END
+      `);
+    const existing = existingResult.recordset[0];
+    if (existing?.status === 'accepted') {
+      return res.status(409).json({ error: 'Bu kullanıcı zaten arkadaşınız.' });
+    }
+    if (existing?.status === 'pending') {
+      return res.status(409).json({ error: existing.addresseeId === req.userId
+        ? 'Bu kullanıcıdan bekleyen bir isteğiniz var; gelen isteklerden yanıtlayın.'
+        : 'Bu kullanıcıya zaten istek gönderdiniz.' });
+    }
+    if (existing?.status === 'blocked') {
+      return res.status(403).json({ error: 'Bu arkadaşlık isteği gönderilemiyor.' });
+    }
+
+    if (existing?.status === 'rejected') {
+      await pool.request()
+        .input('friendshipId', sql.Int, existing.friendshipId)
+        .input('requesterId', sql.Int, req.userId)
+        .input('addresseeId', sql.Int, target.userId)
+        .query(`
+          UPDATE dbo.friendships
+          SET requester_id = @requesterId, addressee_id = @addresseeId,
+              status = N'pending', created_at = SYSUTCDATETIME(), updated_at = NULL
+          WHERE friendship_id = @friendshipId
+        `);
+        return res.status(201).json({ ok: true, status: 'pending' });
+    }
+
+    await pool.request()
+      .input('requesterId', sql.Int, req.userId)
+      .input('addresseeId', sql.Int, target.userId)
+      .query('INSERT INTO dbo.friendships (requester_id, addressee_id) VALUES (@requesterId, @addresseeId)');
+    return res.status(201).json({ ok: true, status: 'pending' });
+  } catch (error) {
+    if (error.number === 2601 || error.number === 2627) {
+      return res.status(409).json({ error: 'Arkadaşlık isteği zaten mevcut.' });
+    }
+    console.error('Arkadaşlık isteği gönderilemedi:', error.message);
+    return res.status(500).json({ error: 'Arkadaşlık isteği gönderilemedi.' });
+  }
+});
+
+app.get('/api/friendships', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        SELECT f.friendship_id AS friendshipId, f.requester_id AS requesterId,
+               f.addressee_id AS addresseeId, f.status, f.created_at AS createdAt,
+               requester.username AS requesterUsername, requesterProfile.full_name AS requesterFullName,
+               addressee.username AS addresseeUsername, addresseeProfile.full_name AS addresseeFullName
+        FROM dbo.friendships AS f
+        JOIN dbo.users AS requester ON requester.user_id = f.requester_id
+        LEFT JOIN dbo.profiles AS requesterProfile ON requesterProfile.user_id = requester.user_id
+        JOIN dbo.users AS addressee ON addressee.user_id = f.addressee_id
+        LEFT JOIN dbo.profiles AS addresseeProfile ON addresseeProfile.user_id = addressee.user_id
+        WHERE f.requester_id = @userId OR f.addressee_id = @userId
+        ORDER BY f.created_at DESC
+      `);
+    return res.json({ friendships: result.recordset });
+  } catch (error) {
+    console.error('Arkadaşlıklar yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Arkadaşlıklar yüklenemedi.' });
+  }
+});
+
+app.patch('/api/friendships/:id', requireAuth, async (req, res) => {
+  const friendshipId = Number(req.params.id);
+  const nextStatus = req.body?.action === 'accept' ? 'accepted'
+    : req.body?.action === 'reject' ? 'rejected' : null;
+  if (!Number.isSafeInteger(friendshipId) || friendshipId < 1 || !nextStatus) {
+    return res.status(400).json({ error: 'Geçersiz istek.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('friendshipId', sql.Int, friendshipId)
+      .input('userId', sql.Int, req.userId)
+      .input('status', sql.NVarChar(10), nextStatus)
+      .query(`
+        UPDATE dbo.friendships
+        SET status = @status, updated_at = SYSUTCDATETIME()
+        WHERE friendship_id = @friendshipId AND addressee_id = @userId AND status = N'pending'
+      `);
+    if (result.rowsAffected[0] !== 1) {
+      return res.status(404).json({ error: 'Bekleyen arkadaşlık isteği bulunamadı.' });
+    }
+    return res.json({ ok: true, status: nextStatus });
+  } catch (error) {
+    console.error('Arkadaşlık isteği güncellenemedi:', error.message);
+    return res.status(500).json({ error: 'Arkadaşlık isteği güncellenemedi.' });
+  }
+});
+
+app.delete('/api/friendships/:id', requireAuth, async (req, res) => {
+  const friendshipId = Number(req.params.id);
+  if (!Number.isSafeInteger(friendshipId) || friendshipId < 1) {
+    return res.status(400).json({ error: 'Geçersiz arkadaşlık numarası.' });
+  }
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('friendshipId', sql.Int, friendshipId)
+      .input('userId', sql.Int, req.userId)
+      .query(`DELETE FROM dbo.friendships WHERE friendship_id = @friendshipId
+              AND (requester_id = @userId OR addressee_id = @userId)`);
+    if (result.rowsAffected[0] !== 1) return res.status(404).json({ error: 'Arkadaşlık kaydı bulunamadı.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Arkadaşlık kaldırılamadı:', error.message);
+    return res.status(500).json({ error: 'Arkadaşlık kaldırılamadı.' });
+  }
+});
+
+app.get('/api/emergency-contacts', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        SELECT emergency_contact_id AS contactId, contact_name AS contactName,
+               contact_phone AS phone, relationship, priority_order AS priorityOrder
+        FROM dbo.emergency_contacts
+        WHERE owner_user_id = @userId
+        ORDER BY priority_order, emergency_contact_id
+      `);
+    return res.json({ contacts: result.recordset });
+  } catch (error) {
+    console.error('Acil durum kişileri yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Acil durum kişileri yüklenemedi.' });
+  }
+});
+
+app.post('/api/emergency-contacts', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const contactName = typeof body.contactName === 'string' ? body.contactName.trim() : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const relationship = typeof body.relationship === 'string' ? body.relationship.trim() : '';
+  const priorityOrder = Number(body.priorityOrder);
+  if (contactName.length < 2 || contactName.length > 120 || phone.length < 7 || phone.length > 30
+      || relationship.length > 60 || !Number.isInteger(priorityOrder) || priorityOrder < 1 || priorityOrder > 3) {
+    return res.status(400).json({ error: 'İsim, telefon, yakınlık veya öncelik bilgilerini kontrol edin.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('contactName', sql.NVarChar(120), contactName)
+      .input('phone', sql.NVarChar(30), phone)
+      .input('relationship', sql.NVarChar(60), relationship || null)
+      .input('priorityOrder', sql.TinyInt, priorityOrder)
+      .query(`
+        INSERT INTO dbo.emergency_contacts (owner_user_id, contact_name, contact_phone, relationship, priority_order)
+        OUTPUT INSERTED.emergency_contact_id AS contactId
+        VALUES (@userId, @contactName, @phone, @relationship, @priorityOrder)
+      `);
+    return res.status(201).json({
+      ok: true,
+      contact: { contactId: result.recordset[0].contactId, contactName, phone, relationship, priorityOrder }
+    });
+  } catch (error) {
+    console.error('Acil durum kişisi eklenemedi:', error.message);
+    return res.status(500).json({ error: 'Acil durum kişisi eklenemedi.' });
+  }
+});
+
+app.delete('/api/emergency-contacts/:id', requireAuth, async (req, res) => {
+  const contactId = Number(req.params.id);
+  if (!Number.isSafeInteger(contactId) || contactId < 1) {
+    return res.status(400).json({ error: 'Geçersiz kişi numarası.' });
+  }
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('contactId', sql.Int, contactId)
+      .input('userId', sql.Int, req.userId)
+      .query('DELETE FROM dbo.emergency_contacts WHERE emergency_contact_id = @contactId AND owner_user_id = @userId');
+    if (result.rowsAffected[0] !== 1) return res.status(404).json({ error: 'Acil durum kişisi bulunamadı.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Acil durum kişisi silinemedi:', error.message);
+    return res.status(500).json({ error: 'Acil durum kişisi silinemedi.' });
+  }
+});
+
+app.post('/api/auth/logout', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query('UPDATE dbo.users SET token_version = token_version + 1 WHERE user_id = @userId');
+  } catch (error) {
+    console.error('Oturum kapatılamadı:', error.message);
+    return res.status(503).json({ error: 'Oturum kapatılamadı.' });
+  }
+  res.clearCookie(tokenCookieName, { ...cookieOptions, maxAge: undefined });
+  return res.json({ ok: true });
+});
+
+app.get('/dashboard.html', async (req, res) => {
+  let payload;
+  try {
+    const token = readAuthToken(req);
+    if (!token) throw new Error('No session');
+    payload = jwt.verify(token, jwtSecret);
+  } catch {
+    return res.redirect('/auth.html?mode=login');
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, Number(payload.sub))
+      .query("SELECT token_version AS tokenVersion FROM dbo.users WHERE user_id = @userId AND account_status = N'active'");
+    if (!result.recordset[0] || result.recordset[0].tokenVersion !== payload.tokenVersion) {
+      return res.redirect('/auth.html?mode=login');
+    }
+    return res.sendFile(path.join(__dirname, 'dashboard.html'));
+  } catch (error) {
+    console.error('Pano oturumu doğrulanamadı:', error.message);
+    return res.status(503).send('Pano için oturum doğrulanamadı. Sunucu ve veritabanı bağlantısını kontrol edin.');
+  }
 });
 
 // Acil durum tetikleme kaydı (ses kayıtları saklanmaz)
@@ -40,10 +919,8 @@ app.post('/api/emergency/trigger', (req, res) => {
   });
 });
 
-// Tüm sayfa yollarında index.html veya ilgili dosyayı sunma
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
+// Diğer arayüz dosyalarını statik olarak sun.
+app.use(express.static(path.join(__dirname)));
 
 app.listen(PORT, () => {
   console.log(`SheWay çalışıyor: http://localhost:${PORT}`);

@@ -5,6 +5,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SheWay — Uygulama Paneli</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
     <link rel="stylesheet" href="css/theme.css" />
     <link rel="stylesheet" href="css/dashboard.css" />
 </head>
@@ -37,8 +39,8 @@
                 <div class="profile-mini" data-view="profile">
                     <div class="avatar-circle">H</div>
                     <div>
-                        <span class="profile-mini-name">Hazal</span>
-                        <span class="profile-mini-sub">@hazal_ela</span>
+                        <span class="profile-mini-name" id="currentUserName">SheWay kullanıcısı</span>
+                        <span class="profile-mini-sub" id="currentUsername"></span>
                     </div>
                 </div>
                 <button type="button" class="icon-btn" data-view="settings" title="Ayarlar">⚙</button>
@@ -74,95 +76,25 @@
                         <button type="button" class="btn btn-primary" data-view="route">Rota Göster</button>
                     </div>
 
-                    <div class="category-bar">
-                        <button type="button" class="cat-chip active" data-cat="all">Tümü</button>
-                        <button type="button" class="cat-chip" data-cat="hospital"><span
-                                class="cat-dot dot-hospital"></span>Hastaneler</button>
-                        <button type="button" class="cat-chip" data-cat="police"><span
-                                class="cat-dot dot-police"></span>Karakollar</button>
-                        <button type="button" class="cat-chip" data-cat="pharmacy"><span
-                                class="cat-dot dot-pharmacy"></span>Nöbetçi Eczaneler</button>
-                        <button type="button" class="cat-chip" data-cat="mosque"><span
-                                class="cat-dot dot-mosque"></span>Camiler</button>
-                        <button type="button" class="cat-chip" data-cat="business"><span
-                                class="cat-dot dot-business"></span>Açık İşletmeler</button>
-                    </div>
-
                     <div class="map-dashboard-grid">
-                        <div class="map-box">
-                            <svg class="dash-map-svg" viewBox="0 0 800 410" role="img"
-                                aria-label="SheWay Harita Görünümü">
-                                <rect width="800" height="410" fill="#EAE6DD" />
-                                <path d="M580,0 C555,130 515,240 460,410 L640,410 C680,250 715,130 745,0 Z"
-                                    fill="#DCD7CD" />
-                                <g stroke="#F8F7F3" stroke-width="5" fill="none">
-                                    <path d="M70,80 L340,120 L540,95" />
-                                    <path d="M110,320 L360,245 L520,295" />
-                                    <path d="M220,20 L265,390" />
-                                    <path d="M405,30 L375,380" />
-                                </g>
-                                <path d="M185,295 L255,240 L385,185 L495,120" stroke="#496653" stroke-width="4.5"
-                                    fill="none" />
-
-                                <g class="location-pin-group" data-cat="hospital" data-key="hospital"
-                                    transform="translate(495, 120)">
-                                    <circle r="13" fill="#B65C56" /><text y="4" text-anchor="middle" fill="#FFF"
-                                        font-size="11" font-weight="700">H</text>
-                                </g>
-                                <g class="location-pin-group" data-cat="police" data-key="police"
-                                    transform="translate(255, 240)">
-                                    <circle r="13" fill="#252522" /><text y="4" text-anchor="middle" fill="#FFF"
-                                        font-size="11" font-weight="700">P</text>
-                                </g>
-                                <g class="location-pin-group" data-cat="pharmacy" data-key="pharmacy"
-                                    transform="translate(385, 185)">
-                                    <circle r="13" fill="#496653" /><text y="4" text-anchor="middle" fill="#FFF"
-                                        font-size="11" font-weight="700">E</text>
-                                </g>
-                                <g class="location-pin-group" data-cat="mosque" data-key="mosque"
-                                    transform="translate(310, 145)">
-                                    <circle r="12" fill="#B39A76" /><text y="4" text-anchor="middle" fill="#FFF"
-                                        font-size="10" font-weight="700">C</text>
-                                </g>
-                                <g class="location-pin-group" data-cat="business" data-key="business"
-                                    transform="translate(185, 295)">
-                                    <circle r="12" fill="#77766F" /><text y="4" text-anchor="middle" fill="#FFF"
-                                        font-size="10" font-weight="700">İ</text>
-                                </g>
-                            </svg>
-                            <div class="map-zoom-controls">
-                                <button type="button" class="map-ctrl-btn">+</button>
-                                <button type="button" class="map-ctrl-btn">−</button>
+                        <div>
+                            <div class="map-box live-map-shell">
+                                <div id="overviewMap" class="live-map" role="application"
+                                    aria-label="OpenStreetMap canlı harita"></div>
+                                <button type="button" class="map-locate-btn" data-locate-me>Konumumu Bul</button>
                             </div>
+                            <p class="map-location-status" id="overviewMapStatus" role="status" aria-live="polite">
+                                Harita İstanbul’da açıldı. Gerçek konumun için Konumumu Bul’a bas.</p>
                         </div>
 
-                        <!-- NOKTA DETAY KARTI -->
-                        <div class="surface-card">
-                            <span class="eyebrow">NOKTA DETAYI</span>
-                            <h3 id="detailName" style="font-size:1.55rem;margin-bottom:0.35rem;">Gümüşsuyu Nöbetçi
-                                Eczanesi</h3>
-                            <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.9rem;">
-                                <span id="detailCategory" style="font-size:0.84rem;color:var(--text-secondary);">Nöbetçi
-                                    Eczane</span>
-                                <span id="detailStatus" class="status-tag tag-open">Doğrulanmış Nöbetçi</span>
-                            </div>
-                            <p id="detailAddress" style="font-size:0.88rem;color:var(--text-secondary);">Sıraselviler
-                                Cad. No:42, Beyoğlu</p>
-                            <p id="detailDistance" style="font-size:0.88rem;margin:0.3rem 0;">350 m • Yürüyüş (5 dk)</p>
-                            <p id="detailPhone"
-                                style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:1.1rem;">0 (212) 244
-                                00 00</p>
-
-                            <div style="display:flex;flex-direction:column;gap:0.5rem;">
-                                <button type="button" class="btn btn-primary" data-view="route">Yol Tarifi Al</button>
-                                <button type="button" class="btn btn-secondary" data-view="map">Konumu
-                                    Görüntüle</button>
-                                <button type="button" class="btn btn-secondary">Favorilere Ekle</button>
-                            </div>
-
+                        <div class="surface-card map-info-card">
+                            <span class="eyebrow">CANLI HARİTA</span>
+                            <h3>OpenStreetMap</h3>
+                            <p>Haritayı sürükleyebilir ve yakınlaştırabilirsin. Konumun yalnızca düğmeye bastığında
+                                istenir.</p>
                             <div class="privacy-callout">
-                                Açık/kapalı durumu ve nöbet kayıtları ilgili sağlayıcı verilerine dayanır; noktaların
-                                kesin güvenli olduğu garanti edilmez.
+                                Konumun SheWay sunucusuna kaydedilmez. Harita kutucukları gösterilen alan için
+                                OpenStreetMap’ten yüklenir. Güvenli nokta ve rota katmanları sonraki adımlarda eklenecek.
                             </div>
                         </div>
                     </div>
@@ -172,28 +104,17 @@
                 <section class="view-section" id="view-map">
                     <div class="view-header">
                         <div>
-                            <h1>Yenilenmiş Harita</h1>
-                            <p>Öncelik sırasına göre kamusal destek ve açık noktaları filtrele.</p>
+                            <h1>Canlı Harita</h1>
+                            <p>Haritayı incele veya isteğe bağlı olarak cihaz konumunu göster.</p>
                         </div>
                     </div>
-                    <div class="surface-card">
-                        <ul class="point-list">
-                            <li class="point-item" data-key="hospital"><span><strong>1. Öncelik — Hastaneler:</strong>
-                                    Taksim Eğitim ve Araştırma Hastanesi</span><span
-                                    class="status-tag tag-open">Kayıtlı</span></li>
-                            <li class="point-item" data-key="police"><span><strong>2. Öncelik — Karakollar:</strong>
-                                    Beyoğlu Emniyet Noktası</span><span class="status-tag tag-open">Kayıtlı</span></li>
-                            <li class="point-item" data-key="pharmacy"><span><strong>3. Öncelik — Nöbetçi
-                                        Eczaneler:</strong> Gümüşsuyu Nöbetçi Eczanesi</span><span
-                                    class="status-tag tag-open">Nöbetçi</span></li>
-                            <li class="point-item" data-key="mosque"><span><strong>4. Öncelik — Camiler:</strong>
-                                    Cihangir Camii</span><span class="status-tag tag-unknown">Açıklık Bilgisi Yok</span>
-                            </li>
-                            <li class="point-item" data-key="business"><span><strong>5. Öncelik — Açık
-                                        İşletmeler:</strong> Cadde İşletme Noktası</span><span
-                                    class="status-tag tag-open">Açık</span></li>
-                        </ul>
+                    <div class="map-box live-map-shell full-map-shell">
+                        <div id="fullMap" class="live-map" role="application" aria-label="OpenStreetMap canlı harita">
+                        </div>
+                        <button type="button" class="map-locate-btn" data-locate-me>Konumumu Bul</button>
                     </div>
+                    <p class="map-location-status" id="fullMapStatus" role="status" aria-live="polite">
+                        Harita İstanbul’da açıldı. Gerçek konumun için Konumumu Bul’a bas.</p>
                 </section>
 
                 <!-- 3. GÜVENLİ ROTA & KARŞILAŞTIRMA -->
@@ -330,18 +251,10 @@
                         </div>
                     </div>
 
-                    <div class="tabs-bar">
-                        <button type="button" class="tab-btn active">Arkadaşlarım</button>
-                        <button type="button" class="tab-btn">Yeni Arkadaş Ekle</button>
-                        <button type="button" class="tab-btn">Gelen İstekler</button>
-                        <button type="button" class="tab-btn">Gönderilen İstekler</button>
-                        <button type="button" class="tab-btn">Engellenen Kullanıcılar</button>
-                    </div>
-
                     <div class="surface-card" style="margin-bottom:1.25rem;">
                         <label class="field-label">Kullanıcı Adı ile Ara</label>
                         <div style="display:flex;gap:0.65rem;">
-                            <input type="text" id="usernameSearchInput" class="input-field" placeholder="@hazal_ela" />
+                            <input type="text" id="usernameSearchInput" class="input-field" placeholder="@kullanici_adi" />
                             <button type="button" class="btn btn-primary" id="usernameSearchBtn">Ara</button>
                         </div>
                         <div id="usernameSearchResult" style="margin-top:1rem;"></div>
@@ -350,38 +263,18 @@
                     <div class="grid-2">
                         <div class="surface-card">
                             <h3>Gelen İstekler</h3>
-                            <div
-                                style="display:flex;justify-content:space-between;align-items:center;margin-top:0.85rem;">
-                                <div>
-                                    <strong>Zeynep Kaya</strong>
-                                    <div style="font-size:0.82rem;color:var(--text-secondary);">@zeynep_k</div>
-                                </div>
-                                <div style="display:flex;gap:0.4rem;">
-                                    <button type="button" class="btn btn-primary"
-                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;">Kabul Et</button>
-                                    <button type="button" class="btn btn-secondary"
-                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;">Reddet</button>
-                                </div>
-                            </div>
+                            <div id="incomingFriendRequests" aria-live="polite" style="margin-top:0.85rem;">Yükleniyor…</div>
                         </div>
 
                         <div class="surface-card">
                             <h3>Arkadaşlarım</h3>
-                            <div
-                                style="display:flex;justify-content:space-between;align-items:center;margin-top:0.85rem;">
-                                <div>
-                                    <strong>Rabia Çakır</strong>
-                                    <div style="font-size:0.82rem;color:var(--text-secondary);">@rabia_c • Arkadaş</div>
-                                </div>
-                                <div style="display:flex;gap:0.4rem;">
-                                    <button type="button" class="btn btn-primary"
-                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;"
-                                        data-view="messages">Mesaj</button>
-                                    <button type="button" class="btn btn-secondary"
-                                        style="padding:0.4rem 0.8rem;font-size:0.82rem;">Arkadaşlıktan Çıkar</button>
-                                </div>
-                            </div>
+                            <div id="friendsList" aria-live="polite" style="margin-top:0.85rem;">Yükleniyor…</div>
                         </div>
+                    </div>
+
+                    <div class="surface-card" style="margin-top:1.25rem;">
+                        <h3>Gönderilen İstekler</h3>
+                        <div id="outgoingFriendRequests" aria-live="polite" style="margin-top:0.85rem;">Yükleniyor…</div>
                     </div>
 
                     <div class="privacy-callout">
@@ -432,15 +325,12 @@
                         <div class="surface-card">
                             <h3>Kayıtlı Acil Durum Kişilerim</h3>
                             <div id="emergencyContactsList" style="margin-top:0.85rem;">
-                                <div class="surface-card" style="margin-bottom:0.75rem;">
-                                    <strong>Meryem Çiçek</strong> <span class="status-tag tag-open">1. Öncelik</span>
-                                    <div style="font-size:0.84rem;color:var(--text-secondary);">Anne • +90 5XX XXX XX XX
-                                    </div>
-                                </div>
+                                <div id="emergencyContactsMessage" aria-live="polite">Yükleniyor…</div>
                             </div>
+                            <div id="emergencyContactsFeedback" class="feedback-box" role="status" aria-live="polite"></div>
                             <div class="privacy-callout">
-                                Bir SheWay arkadaşını acil durum kişisi olarak eklemek istediğinde açık onay vermen
-                                gerekir.
+                                Acil durum kişileri arkadaşlık listesinden bağımsızdır; her kişi için iletişim
+                                bilgilerini ayrıca kaydet.
                             </div>
                         </div>
                     </div>
@@ -610,37 +500,41 @@
                     <div class="surface-card" style="max-width:640px;">
                         <div class="field-group">
                             <label class="field-label">Ad Soyad</label>
-                            <input type="text" class="input-field" value="Hazal" />
+                            <input type="text" class="input-field" id="profileFullName" maxlength="120" required />
                         </div>
                         <div class="field-group">
                             <label class="field-label">Kullanıcı Adı</label>
-                            <input type="text" class="input-field" value="@hazal_ela" />
+                            <input type="text" class="input-field" id="profileUsername" maxlength="31" required />
                         </div>
                         <div class="field-group">
                             <label class="field-label">E-posta</label>
-                            <input type="email" class="input-field" value="hazal@sheway.app" />
+                            <input type="email" class="input-field" id="profileEmail" readonly />
                         </div>
                         <div class="field-group">
                             <label class="field-label">Telefon Numarası</label>
-                            <input type="tel" class="input-field" value="+90 5XX XXX XX XX" />
+                            <input type="tel" class="input-field" id="profilePhone" maxlength="30" required />
                         </div>
                         <div class="field-group">
                             <label class="field-label">Kan Grubu (İsteğe Bağlı)</label>
                             <select id="bloodTypeSelect" class="select-field">
                                 <option value="">Belirtmek istemiyorum</option>
-                                <option value="A Rh+">A Rh+</option>
-                                <option value="A Rh-">A Rh-</option>
-                                <option value="B Rh+">B Rh+</option>
-                                <option value="B Rh-">B Rh-</option>
-                                <option value="AB Rh+">AB Rh+</option>
-                                <option value="AB Rh-">AB Rh-</option>
-                                <option value="0 Rh+">0 Rh+</option>
-                                <option value="0 Rh-">0 Rh-</option>
+                                <option value="A+">A Rh+</option>
+                                <option value="A-">A Rh-</option>
+                                <option value="B+">B Rh+</option>
+                                <option value="B-">B Rh-</option>
+                                <option value="AB+">AB Rh+</option>
+                                <option value="AB-">AB Rh-</option>
+                                <option value="O+">0 Rh+</option>
+                                <option value="O-">0 Rh-</option>
                             </select>
                         </div>
 
+                        <label class="toggle-switch" style="margin:0.75rem 0;">
+                            <input type="checkbox" id="shareBloodGroup" />
+                            Acil durumda kan grubumu paylaşmaya izin ver
+                        </label>
                         <button type="button" class="btn btn-primary" id="saveProfileBtn">Profili Kaydet</button>
-                        <div id="profileSavedMsg" class="privacy-callout" style="display:none;"></div>
+                        <div id="profileSavedMsg" class="feedback-box" role="status" aria-live="polite"></div>
 
                         <div class="privacy-callout">
                             Kan grubu hassas sağlık bilgisidir ve zorunlu değildir. Herkese açık profilde gösterilmez;
@@ -671,7 +565,7 @@
                         <div
                             style="padding-top:0.75rem;border-top:1px solid var(--border-soft);display:flex;gap:0.75rem;">
                             <a href="auth.html?mode=forgot" class="btn btn-secondary">Şifre Değiştir</a>
-                            <a href="index.html" class="btn btn-secondary">Çıkış Yap</a>
+                            <button type="button" class="btn btn-secondary" id="logoutBtn">Çıkış Yap</button>
                         </div>
                     </div>
                 </section>
@@ -688,6 +582,8 @@
         <button type="button" class="mobile-nav-btn" data-view="profile">Profil</button>
     </nav>
 
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
     <script src="js/dashboard.js"></script>
 </body>
 
