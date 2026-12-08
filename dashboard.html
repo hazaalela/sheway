@@ -437,13 +437,13 @@
                         </div>
 
                         <div>
-                            <div class="fake-call-phone-card" id="incomingCallBox" style="display:none;">
+                                <div class="fake-call-phone-card" id="incomingCallBox" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="incomingCallerDisplay">
                                 <span class="eyebrow">GELEN ARAMA</span>
                                 <div class="call-pulse-ring">A</div>
                                 <h3 id="incomingCallerDisplay" style="font-size:1.8rem;">Anne</h3>
-                                <p style="font-size:0.84rem;color:#C7C4BC;margin-bottom:1.25rem;">Simüle Edilmiş Çağrı
+                                <p class="call-status" style="font-size:0.84rem;margin-bottom:1.25rem;">SheWay üzerinden gelen arama
                                 </p>
-                                <div style="display:flex;justify-content:center;gap:1rem;">
+                                <div class="call-actions" style="justify-content:center;">
                                     <button type="button" class="btn btn-primary"
                                         style="background-color:var(--status-green);border-color:var(--status-green);"
                                         id="answerFakeCallBtn">Yanıtla</button>
@@ -451,7 +451,7 @@
                                 </div>
                             </div>
 
-                            <div class="fake-call-phone-card" id="activeCallBox" style="display:none;margin-top:1rem;">
+                                <div class="fake-call-phone-card" id="activeCallBox" style="display:none;margin-top:1rem;" role="dialog" aria-modal="true" aria-labelledby="activeCallerDisplay">
                                 <span class="eyebrow">ARAMA DEVAM EDİYOR</span>
                                 <h3 id="activeCallerDisplay" style="font-size:1.8rem;">Anne</h3>
                                 <p id="callDurationTimer" style="font-size:1.1rem;margin:0.75rem 0 1.25rem;">00:00</p>

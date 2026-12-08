@@ -628,16 +628,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     const declineFakeCallBtn = document.getElementById('declineFakeCallBtn');
     const endFakeCallBtn = document.getElementById('endFakeCallBtn');
     let callTimerInterval = null;
+    let callDelayTimeout = null;
+    const callUserAgent = `${navigator.userAgent} ${navigator.platform || ''}`;
+    const callPlatform = /iPhone|iPad|iPod/i.test(callUserAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+        ? 'ios' : /Android/i.test(callUserAgent) ? 'android' : 'web';
+    [incomingCallBox, activeCallBox].filter(Boolean).forEach((box) => box.classList.add(`call-platform-${callPlatform}`));
+    if (callPlatform !== 'web') {
+        document.querySelector('#view-fakecall .view-header p').textContent =
+            `Bu cihaz için ${callPlatform === 'ios' ? 'iPhone' : 'Android'} tarzı arama simülasyonu hazır.`;
+    }
+
+    function closeCallScreens() {
+        clearTimeout(callDelayTimeout);
+        clearInterval(callTimerInterval);
+        incomingCallBox.style.display = 'none';
+        activeCallBox.style.display = 'none';
+        startFakeCallBtn.disabled = false;
+    }
 
     if (startFakeCallBtn) {
         startFakeCallBtn.addEventListener('click', () => {
             const callerName = document.getElementById('fakeCallerName').value.trim() || 'Anne';
             const delaySec = parseInt(document.getElementById('fakeCallDelay').value, 10) || 0;
+            clearTimeout(callDelayTimeout);
+            clearInterval(callTimerInterval);
+            startFakeCallBtn.disabled = true;
             document.getElementById('incomingCallerDisplay').textContent = callerName;
             document.getElementById('activeCallerDisplay').textContent = callerName;
 
-            setTimeout(() => {
-                incomingCallBox.style.display = 'block';
+            callDelayTimeout = setTimeout(() => {
+                incomingCallBox.style.display = 'flex';
                 activeCallBox.style.display = 'none';
             }, delaySec * 1000);
         });
@@ -646,7 +666,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (answerFakeCallBtn) {
         answerFakeCallBtn.addEventListener('click', () => {
             incomingCallBox.style.display = 'none';
-            activeCallBox.style.display = 'block';
+            activeCallBox.style.display = 'flex';
             let sec = 0;
             const timerEl = document.getElementById('callDurationTimer');
             clearInterval(callTimerInterval);
@@ -660,15 +680,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (declineFakeCallBtn) {
-        declineFakeCallBtn.addEventListener('click', () => {
-            incomingCallBox.style.display = 'none';
-        });
+        declineFakeCallBtn.addEventListener('click', closeCallScreens);
     }
 
     if (endFakeCallBtn) {
         endFakeCallBtn.addEventListener('click', () => {
-            clearInterval(callTimerInterval);
-            activeCallBox.style.display = 'none';
+            closeCallScreens();
         });
     }
 
