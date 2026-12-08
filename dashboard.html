@@ -14,7 +14,7 @@
 <body>
     <div class="app-shell">
         <!-- SOL YAN MENÜ -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="primarySidebar">
             <div>
                 <div class="sidebar-brand">
                     <a href="index.html" class="brand-logo">SheWay</a>
@@ -51,6 +51,10 @@
         <div class="main-workspace">
             <header class="topbar">
                 <div class="topbar-left">
+                    <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle"
+                        aria-controls="primarySidebar" aria-expanded="false" aria-label="Menüyü aç">
+                        <span aria-hidden="true"><i></i><i></i><i></i></span>
+                    </button>
                     <span>Konum: <strong>İstanbul</strong></span>
                     <span id="liveClock">29 Kasım</span>
                 </div>
@@ -572,6 +576,8 @@
             </main>
         </div>
     </div>
+
+    <button type="button" class="nav-scrim" id="navScrim" aria-label="Menüyü kapat" hidden></button>
 
     <!-- MOBİL ALT NAVİGASYON (390px) -->
     <nav class="mobile-bottom-nav" aria-label="Mobil Menü">

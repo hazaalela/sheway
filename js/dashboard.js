@@ -35,6 +35,24 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const navButtons = document.querySelectorAll('[data-view]');
     const views = document.querySelectorAll('.view-section');
+    const sidebar = document.getElementById('primarySidebar');
+    const menuToggle = document.getElementById('mobileMenuToggle');
+    const navScrim = document.getElementById('navScrim');
+
+    function setSidebarOpen(isOpen) {
+        sidebar.classList.toggle('mobile-open', isOpen);
+        menuToggle.setAttribute('aria-expanded', String(isOpen));
+        menuToggle.setAttribute('aria-label', isOpen ? 'Menüyü kapat' : 'Menüyü aç');
+        navScrim.hidden = !isOpen;
+    }
+
+    menuToggle.addEventListener('click', () => {
+        setSidebarOpen(menuToggle.getAttribute('aria-expanded') !== 'true');
+    });
+    navScrim.addEventListener('click', () => setSidebarOpen(false));
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') setSidebarOpen(false);
+    });
 
     function openView(viewName) {
         views.forEach((v) => v.classList.remove('active'));
@@ -53,7 +71,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     navButtons.forEach((btn) => {
-        btn.addEventListener('click', () => openView(btn.dataset.view));
+        btn.addEventListener('click', () => {
+            openView(btn.dataset.view);
+            if (btn.closest('#primarySidebar')) setSidebarOpen(false);
+        });
     });
 
     // Tarih & Saat
