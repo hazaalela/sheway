@@ -9,6 +9,7 @@
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
     <link rel="stylesheet" href="css/theme.css" />
     <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
 </head>
 
 <body>
@@ -57,11 +58,18 @@
                     </button>
                     <span id="currentLocationLabel">Konum: <strong>İstanbul</strong></span>
                     <span id="liveClock">29 Kasım</span>
+                    <span id="networkStatus" class="network-status" role="status" aria-live="polite"></span>
                 </div>
                 <div class="topbar-right">
-                    <button type="button" class="icon-btn" data-view="messages">Bildirimler</button>
+                    <button type="button" class="btn btn-secondary" id="themeToggleBtn" aria-pressed="false">Gece görünümü</button>
+                    <button type="button" class="btn btn-secondary quick-route-btn" data-view="route">Canlı rota</button>
+                    <button type="button" class="icon-btn" id="notificationsBtn" aria-controls="notificationsPanel" aria-expanded="false">Bildirimler <span class="nav-badge" id="notificationBadge" hidden></span></button>
                     <button type="button" class="btn btn-danger" style="padding:0.45rem 0.9rem;font-size:0.82rem;"
                         data-view="emergency">YARDIM ET</button>
+                    <div class="notifications-panel" id="notificationsPanel" hidden>
+                        <div><strong>Bildirimler</strong><button type="button" id="markNotificationsReadBtn">Okundu yap</button></div>
+                        <div id="notificationsList" aria-live="polite">Yükleniyor…</div>
+                    </div>
                 </div>
             </header>
 
@@ -129,6 +137,23 @@
                             <button type="button" class="place-filter" data-place-filter="mosque" aria-pressed="false">Camiler</button>
                             <button type="button" class="place-filter" data-place-filter="business" aria-pressed="false">İşletmeler</button>
                         </div>
+                        <div class="risk-summary" id="riskZonesSummary" role="status" aria-live="polite">Konum alındığında bu saat dilimine ait dikkat bildirimleri kontrol edilir.</div>
+                        <div class="risk-legend"><span><i class="risk-dot advisory"></i>Sınırlı bildirim</span><span><i class="risk-dot elevated"></i>Daha fazla bildirim</span></div>
+                        <form id="riskReportForm" class="risk-report-form">
+                            <label class="field-label" for="riskReportType">Konum için dikkat bildirimi</label>
+                            <div class="risk-report-controls">
+                                <select id="riskReportType" class="select-field" required>
+                                    <option value="poor_lighting">Yetersiz aydınlatma</option>
+                                    <option value="isolated">Issızlık / kalabalık azlığı</option>
+                                    <option value="hazard">Yol tehlikesi</option>
+                                    <option value="harassment">Rahatsız edici durum</option>
+                                    <option value="other">Diğer</option>
+                                </select>
+                                <button type="submit" class="btn btn-secondary" id="submitRiskReportBtn">Bildir</button>
+                            </div>
+                            <p id="riskReportFeedback" role="status" aria-live="polite"></p>
+                            <small>Bildirim saati ve konumu saklanır; kullanıcı adın haritada gösterilmez. Dikkat alanı için en az üç farklı kullanıcıdan bildirim gerekir. Bildirim olmaması güvenlik kanıtı değildir.</small>
+                        </form>
                         <div class="place-results" id="nearbyPlacesList" aria-live="polite">Konumunu paylaştığında yakındaki kayıtlar burada listelenir.</div>
                         <div class="place-detail" id="nearbyPlaceDetail" hidden>
                             <div><span class="eyebrow" id="nearbyPlaceCategory"></span><h4 id="nearbyPlaceName"></h4></div>
@@ -171,6 +196,16 @@
                             <div class="route-result-card" id="routeResult" hidden>
                                 <strong id="routeDestinationName"></strong>
                                 <div><span id="routeDistance"></span><span id="routeDuration"></span></div>
+                            </div>
+                            <div class="journey-actions" id="journeyActions" hidden>
+                                <label><input type="checkbox" id="autoCheckInToggle" /> Varış noktasına yaklaşınca otomatik check-in yap</label>
+                                <label><input type="checkbox" id="shareBatteryToggle" /> Pil seviyemi paylaş (tarayıcı destekliyorsa)</label>
+                                <button type="button" class="btn btn-primary" id="startJourneyBtn">Canlı yolculuğu başlat</button>
+                                <button type="button" class="btn btn-secondary" id="shareJourneyBtn" disabled>Yolculuğu paylaş</button>
+                                <button type="button" class="btn btn-secondary" id="checkInJourneyBtn" disabled>Vardım, check-in yap</button>
+                                <button type="button" class="btn btn-secondary" id="stopJourneyBtn" hidden>Paylaşımı durdur</button>
+                                <p id="journeyStatus" role="status" aria-live="polite">Rotan hazır. Yolculuk takibini başlatmak isteğe bağlıdır.</p>
+                                <small>Başlatınca konumun yalnızca bu yolculuk bağlantısına sahip kişilerle paylaşılır. Paylaşım en geç 12 saat sonra sona erer; check-in yapınca konum paylaşımı hemen durur.</small>
                             </div>
                             <p class="route-status" id="routeStatus" role="status" aria-live="polite">
                                 Varış noktanı yazıp rota çiz düğmesine bas.</p>
@@ -239,6 +274,21 @@
                             <h1>Arkadaşlarım</h1>
                             <p>Kullanıcı adıyla SheWay üyelerini bul ve bağlantılarını yönet.</p>
                         </div>
+                    </div>
+
+                    <div class="surface-card trust-status-card">
+                        <h3>Güven Çemberi Durumum</h3>
+                        <p>Durumun yalnızca kabul ettiğin SheWay arkadaşlarınca görülür ve 4–12 saat sonra kendiliğinden silinir.</p>
+                        <div class="trust-status-controls">
+                            <select id="friendStatusSelect" class="select-field" aria-label="Paylaşılacak durum">
+                                <option value="on_route">Yoldayım</option>
+                                <option value="home_safe">Güvendeyim</option>
+                                <option value="at_campus">Kampüsteyim</option>
+                                <option value="busy">Meşgulüm</option>
+                            </select>
+                            <button type="button" class="btn btn-primary" id="saveFriendStatusBtn">Durumumu paylaş</button>
+                        </div>
+                        <p id="friendStatusFeedback" role="status" aria-live="polite"></p>
                     </div>
 
                     <div class="surface-card" style="margin-bottom:1.25rem;">
@@ -353,10 +403,12 @@
                                 <button type="button" class="btn btn-secondary" style="color:#FFF;"
                                     id="cancelSosBtn">İptal Et</button>
                             </div>
+                            <p style="font-size:0.78rem;color:#B8B4AC;margin-top:.6rem;">SMS yedeği kayıtlı ilk kişiye mesaj taslağı açar; gönder tuşuna sen basarsın.</p>
                             <p style="font-size:0.8rem;color:#B8B4AC;margin-top:0.85rem;">
                                 Not: Bu arayüz konum ve kişi paylaşım akışını sunar; harici acil servis entegrasyonu
                                 olmadan otomatik çağrı garantisi vermez.
                             </p>
+                            <button type="button" class="btn btn-ivory" id="smsFallbackBtn">Konumu SMS ile paylaş</button>
                         </div>
                     </div>
 
@@ -404,6 +456,20 @@
                             Mikrofon izni açıkça istendiğinde ve sen etkinleştirdiğinde çalışır. Ses kayıtları kalıcı
                             olarak saklanmaz ve harici sunuculara yüklenmez; tarayıcı/cihaz desteği gerektirir.
                         </div>
+                    </div>
+
+                    <div class="surface-card emergency-tools-card">
+                        <h3>Sessiz SOS ve hızlı gizlilik</h3>
+                        <p>Telefon sallama algılayıcısı yalnızca bu ekran açıkken ve sen etkinleştirdiğinde çalışır. Telefon kilitliyken arka planda çalışmaz; güç tuşu kısayollarını tarayıcı okuyamaz.</p>
+                        <div class="emergency-tool-actions">
+                            <button type="button" class="btn btn-secondary" id="armShakeSosBtn">Salla SOS'u etkinleştir</button>
+                            <button type="button" class="btn btn-secondary" id="disableShakeSosBtn" disabled>Salla SOS'u kapat</button>
+                            <button type="button" class="btn btn-secondary" id="openDecoyBtn">Hesap makinesi görünümü</button>
+                            <button type="button" class="btn btn-danger" id="startSirenBtn">Ekran flaşı ve sesli uyarı</button>
+                            <button type="button" class="btn btn-secondary" id="stopSirenBtn" disabled>Uyarıyı durdur</button>
+                        </div>
+                        <p id="shakeSosStatus" role="status" aria-live="polite">Sessiz SOS kapalı.</p>
+                        <div class="privacy-callout">Web sürümü güç tuşunu veya gerçek kamera flaşını kontrol edemez. Ses ve ekran ışığı tarayıcı açıkken, sistem ses düzeyi ve ekran parlaklığı kadar çalışır; acil servisi otomatik aramaz.</div>
                     </div>
                 </section>
 
@@ -574,6 +640,14 @@
         </div>
     </div>
 
+    <section class="decoy-overlay" id="decoyOverlay" aria-label="Hesap makinesi" hidden>
+        <div class="decoy-calculator">
+            <div class="decoy-title" id="decoyTitle" tabindex="0">Hesap Makinesi</div>
+            <output id="decoyDisplay" aria-live="polite">0</output>
+            <div class="decoy-keys" id="decoyKeys"></div>
+        </div>
+    </section>
+
     <button type="button" class="nav-scrim" id="navScrim" aria-label="Menüyü kapat" hidden></button>
 
     <!-- MOBİL ALT NAVİGASYON (390px) -->
@@ -589,6 +663,11 @@
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
     <script src="js/api-config.js"></script>
     <script src="js/dashboard.js"></script>
+    <script>
+        if ('serviceWorker' in navigator && window.isSecureContext) {
+            window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
+        }
+    </script>
 </body>
 
 </html>

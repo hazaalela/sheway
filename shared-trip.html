@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>SheWay — Paylaşılan yolculuk</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/shared-trip.css" />
+</head>
+<body>
+  <main class="shared-trip-shell">
+    <a class="shared-brand" href="index.html">SheWay</a>
+    <section class="shared-trip-card" aria-labelledby="tripTitle">
+      <span class="eyebrow">YOLCULUK PAYLAŞIMI</span>
+      <h1 id="tripTitle">Canlı yolculuk</h1>
+      <p id="tripStatus" class="trip-status" role="status" aria-live="polite">Yolculuk bilgisi alınıyor…</p>
+      <div class="trip-destination"><span>Varış noktası</span><strong id="tripDestination">—</strong></div>
+      <p id="tripUpdated" class="trip-updated"></p>
+      <p id="tripBattery" class="trip-updated" hidden></p>
+      <div id="sharedTripMap" aria-label="Paylaşılan yaklaşık konum haritası"></div>
+      <div class="privacy-note">Bu bağlantıya sahip olanlar güncel konumu görebilir. Yolculuk sahibi check-in yaptığında paylaşım durur. Haritadaki konum GPS doğruluğuna bağlıdır ve acil durum servisi değildir.</div>
+      <a class="btn btn-secondary" href="index.html">SheWay ana sayfası</a>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script src="js/api-config.js"></script>
+  <script src="js/shared-trip.js"></script>
+</body>
+</html>

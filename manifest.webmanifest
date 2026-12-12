@@ -1,0 +1,11 @@
+{
+  "name": "SheWay",
+  "short_name": "SheWay",
+  "description": "Daha planlı ve bilinçli şehir yolculukları",
+  "lang": "tr-TR",
+  "start_url": "./auth.html?mode=login",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F0EDE6",
+  "theme_color": "#252522"
+}

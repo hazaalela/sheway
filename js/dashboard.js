@@ -30,18 +30,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
         await window.shewayApiFetch('/api/auth/logout', { method: 'POST' });
+        sessionStorage.removeItem(`sheway.emergencyContacts.${currentUser.userId}`);
+        sessionStorage.removeItem('sheway.lastRoute');
         window.location.replace('auth.html?mode=login');
     });
 
     const preferenceKey = `sheway.preferences.${currentUser.userId}`;
     let preferences = {};
     try { preferences = JSON.parse(localStorage.getItem(preferenceKey) || '{}'); } catch { preferences = {}; }
+    function savePreferences() { localStorage.setItem(preferenceKey, JSON.stringify(preferences)); }
     document.querySelectorAll('[data-setting]').forEach((input) => {
         input.checked = preferences[input.dataset.setting] ?? (input.dataset.setting === 'notifications' || input.dataset.setting === 'readReceipts');
         input.addEventListener('change', () => {
             preferences[input.dataset.setting] = input.checked;
-            localStorage.setItem(preferenceKey, JSON.stringify(preferences));
+            savePreferences();
+            if (input.dataset.setting === 'notifications' && typeof loadNotifications === 'function') loadNotifications();
         });
+    });
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    function setDashboardTheme(theme) {
+        const isDark = theme === 'dark';
+        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+        themeToggleBtn.setAttribute('aria-pressed', String(isDark));
+        themeToggleBtn.textContent = isDark ? 'Gündüz görünümü' : 'Gece görünümü';
+        preferences.theme = isDark ? 'dark' : 'light';
+        savePreferences();
+    }
+    setDashboardTheme(preferences.theme || 'light');
+    themeToggleBtn.addEventListener('click', () => {
+        setDashboardTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
     });
     document.getElementById('checkLocationPermissionBtn').addEventListener('click', async () => {
         const status = document.getElementById('locationPermissionStatus');
@@ -64,6 +81,56 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!response.ok) throw new Error(result.error || 'İstek tamamlanamadı.');
         return result;
     }
+
+    const notificationsBtn = document.getElementById('notificationsBtn');
+    const notificationsPanel = document.getElementById('notificationsPanel');
+    const notificationsList = document.getElementById('notificationsList');
+    const notificationBadge = document.getElementById('notificationBadge');
+    async function loadNotifications() {
+        if (!(preferences.notifications ?? true)) {
+            notificationBadge.hidden = true;
+            notificationsList.textContent = 'Bildirim tercihi bu cihazda kapalı.';
+            return;
+        }
+        try {
+            const result = await apiRequest('/api/notifications');
+            notificationBadge.textContent = result.unreadCount > 99 ? '99+' : String(result.unreadCount);
+            notificationBadge.hidden = result.unreadCount === 0;
+            notificationsList.replaceChildren();
+            if (!result.notifications.length) {
+                notificationsList.textContent = 'Henüz bildirim yok.';
+                return;
+            }
+            result.notifications.forEach((notification) => {
+                const item = document.createElement('div');
+                item.className = 'notification-item';
+                item.textContent = notification.notificationText;
+                const time = document.createElement('time');
+                time.dateTime = new Date(notification.createdAt).toISOString();
+                time.textContent = new Date(notification.createdAt).toLocaleString('tr-TR');
+                item.appendChild(time);
+                notificationsList.appendChild(item);
+            });
+        } catch (error) {
+            notificationsList.textContent = error.message;
+        }
+    }
+    notificationsBtn.addEventListener('click', async () => {
+        const isOpen = notificationsPanel.hidden;
+        notificationsPanel.hidden = !isOpen;
+        notificationsBtn.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen) await loadNotifications();
+    });
+    document.getElementById('markNotificationsReadBtn').addEventListener('click', async () => {
+        try {
+            await apiRequest('/api/notifications/read', { method: 'POST' });
+            await loadNotifications();
+        } catch (error) {
+            notificationsList.textContent = error.message;
+        }
+    });
+    loadNotifications();
+    window.setInterval(loadNotifications, 30000);
 
     const navButtons = document.querySelectorAll('[data-view]');
     const views = document.querySelectorAll('.view-section');
@@ -123,6 +190,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     updateClock();
     setInterval(updateClock, 30000);
+    const networkStatus = document.getElementById('networkStatus');
+    function updateNetworkStatus() {
+        networkStatus.textContent = navigator.onLine ? '' : 'Çevrimdışı • kayıtlı rota güncel olmayabilir';
+        networkStatus.classList.toggle('offline', !navigator.onLine);
+    }
+    updateNetworkStatus();
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
 
     // Canlı OpenStreetMap görünümü ve isteğe bağlı cihaz konumu.
     const mapCenter = [41.0082, 28.9784];
@@ -139,7 +214,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         mosque: 'Cami', business: 'İşletme'
     };
     const placeLayers = [];
+    const riskLayers = [];
     let nearbyPlaces = [];
+    let riskZones = [];
+    let latestKnownPoint = null;
     let activePlaceFilter = 'all';
     let nearbyRadiusMeters = 1200;
 
@@ -239,6 +317,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function renderRiskZones() {
+        riskLayers.forEach((layer) => layer.clearLayers());
+        riskZones.forEach((zone) => maps.forEach((map, index) => {
+            const elevated = zone.level === 'elevated';
+            window.L.circle([zone.latitude, zone.longitude], {
+                radius: zone.radiusMeters || 220,
+                color: elevated ? '#b64c46' : '#b38a3e',
+                weight: 2,
+                fillColor: elevated ? '#d46d63' : '#e2bd69',
+                fillOpacity: 0.22
+            }).bindPopup(elevated
+                ? 'Bu saat diliminde daha fazla dikkat bildirimi var; bu bir güvenlik tahmini değildir.'
+                : 'Bu bölgede sınırlı sayıda dikkat bildirimi var; bu bir güvenlik tahmini değildir.')
+                .addTo(riskLayers[index]);
+        }));
+        const summary = document.getElementById('riskZonesSummary');
+        if (summary) summary.textContent = riskZones.length
+            ? `${riskZones.length} dikkat alanı • saat dilimi ve son 30 gündeki topluluk bildirimleri. Bildirim olmaması güvenli olduğu anlamına gelmez.`
+            : 'Bu saat dilimi için yeterli bildirim bulunamadı; bu bölgenin güvenli olduğu anlamına gelmez.';
+    }
+
+    async function loadRiskZones(point) {
+        try {
+            const query = new URLSearchParams({ latitude: String(point[0]), longitude: String(point[1]), radius: '2000' });
+            const result = await apiRequest(`/api/maps/risk?${query}`);
+            riskZones = result.zones;
+            renderRiskZones();
+        } catch (error) {
+            const summary = document.getElementById('riskZonesSummary');
+            if (summary) summary.textContent = `${error.message} Dikkat alanları yüklenemedi.`;
+        }
+    }
+
     function setMapStatus(message) {
         mapStatusElements.forEach((element) => { element.textContent = message; });
     }
@@ -256,6 +367,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }).addTo(map);
         maps.push(map);
         placeLayers.push(window.L.layerGroup().addTo(map));
+        riskLayers.push(window.L.layerGroup().addTo(map));
         currentPositionMarkers.push(null);
         accuracyCircles.push(null);
     });
@@ -276,7 +388,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    function showCurrentPosition(point, accuracy, focusAllMaps = true) {
+    function showCurrentPosition(point, accuracy, focusAllMaps = true, refreshPlaces = true) {
+        latestKnownPoint = point;
         maps.forEach((map, index) => {
             if (focusAllMaps) map.setView(point, 16);
             if (currentPositionMarkers[index]) currentPositionMarkers[index].setLatLng(point);
@@ -291,7 +404,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         const locationLabel = document.getElementById('currentLocationLabel');
         if (locationLabel) locationLabel.textContent = 'Konum: cihaz konumu';
-        loadNearbyPlaces(point);
+        if (refreshPlaces) {
+            loadNearbyPlaces(point);
+            loadRiskZones(point);
+        }
     }
 
     document.querySelectorAll('[data-locate-me]').forEach((button) => {
@@ -319,6 +435,36 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
+    const riskReportForm = document.getElementById('riskReportForm');
+    if (riskReportForm) {
+        riskReportForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const feedback = document.getElementById('riskReportFeedback');
+            const submitButton = document.getElementById('submitRiskReportBtn');
+            if (!latestKnownPoint) {
+                feedback.textContent = 'Önce harita bölümünden Konumumu Bul’a bas.';
+                return;
+            }
+            submitButton.disabled = true;
+            feedback.textContent = 'Bildirim gönderiliyor…';
+            try {
+                const result = await apiRequest('/api/reports', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        latitude: latestKnownPoint[0], longitude: latestKnownPoint[1],
+                        reportType: document.getElementById('riskReportType').value
+                    })
+                });
+                feedback.textContent = result.message;
+                loadRiskZones(latestKnownPoint);
+            } catch (error) {
+                feedback.textContent = error.message;
+            } finally {
+                submitButton.disabled = false;
+            }
+        });
+    }
+
     const routeForm = document.getElementById('routeForm');
     const routeDestinationInput = document.getElementById('routeDestinationInput');
     const routeStatus = document.getElementById('routeStatus');
@@ -328,6 +474,133 @@ document.addEventListener('DOMContentLoaded', async () => {
     const routeMap = maps[2];
     let routeGeometryLayer = null;
     let destinationMarker = null;
+    let latestRoute = null;
+    let journey = null;
+    let locationWatchId = null;
+    let lastOptimizedPoint = null;
+    let lastRouteRefreshAt = 0;
+    let lastLocationSentAt = 0;
+    let locationUpdatePending = false;
+    let routeRefreshPending = false;
+    let journeyFinishing = false;
+    let journeyReminderTimeout = null;
+    let batteryManager = null;
+    let currentWatchedPoint = null;
+    const journeyStatus = document.getElementById('journeyStatus');
+    const journeyActions = document.getElementById('journeyActions');
+    const startJourneyBtn = document.getElementById('startJourneyBtn');
+    const shareJourneyBtn = document.getElementById('shareJourneyBtn');
+    const checkInJourneyBtn = document.getElementById('checkInJourneyBtn');
+    const stopJourneyBtn = document.getElementById('stopJourneyBtn');
+    const routeDistanceLabel = document.getElementById('routeDistance');
+    const routeDurationLabel = document.getElementById('routeDuration');
+
+    function drawRoute(result, shouldFit = true) {
+        if (routeGeometryLayer) routeMap.removeLayer(routeGeometryLayer);
+        if (destinationMarker) routeMap.removeLayer(destinationMarker);
+        routeGeometryLayer = window.L.geoJSON(result.route.geometry, {
+            style: { color: '#315c46', weight: 6, opacity: 0.9 }
+        }).addTo(routeMap);
+        const destinationPoint = [result.destinationPoint.latitude, result.destinationPoint.longitude];
+        destinationMarker = window.L.marker(destinationPoint).bindPopup(result.destination).addTo(routeMap);
+        if (shouldFit) routeMap.fitBounds(routeGeometryLayer.getBounds(), { padding: [28, 28] });
+        routeDistanceLabel.textContent = `${(result.route.distanceMeters / 1000).toFixed(1)} km`;
+        routeDurationLabel.textContent = `${Math.max(1, Math.round(result.route.durationSeconds / 60))} dk (tahmini)`;
+        document.getElementById('routeDestinationName').textContent = result.destination;
+        routeResult.hidden = false;
+        latestRoute = result;
+        try {
+            sessionStorage.setItem('sheway.lastRoute', JSON.stringify({
+                destinationQuery: routeDestinationInput.value.trim(),
+                result,
+                savedAt: new Date().toISOString()
+            }));
+        } catch { /* Depolama kapalıysa rota yine haritada gösterilir. */ }
+    }
+
+    function distanceMeters(first, second) {
+        const radians = (value) => value * Math.PI / 180;
+        const deltaLatitude = radians(second[0] - first[0]);
+        const deltaLongitude = radians(second[1] - first[1]);
+        const value = Math.sin(deltaLatitude / 2) ** 2
+            + Math.cos(radians(first[0])) * Math.cos(radians(second[0])) * Math.sin(deltaLongitude / 2) ** 2;
+        return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+    }
+
+    async function updateJourneyLocation(point, accuracyMeters) {
+        if (!journey || locationUpdatePending || Date.now() - lastLocationSentAt < 20000) return;
+        const activeJourneyId = journey.journeyId;
+        locationUpdatePending = true;
+        lastLocationSentAt = Date.now();
+        try {
+            await apiRequest(`/api/journeys/${journey.journeyId}/location`, {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    latitude: point[0], longitude: point[1], accuracyMeters,
+                    durationSeconds: latestRoute?.route.durationSeconds,
+                    batteryPercent: document.getElementById('shareBatteryToggle').checked && batteryManager
+                        ? Math.round(batteryManager.level * 100) : null
+                })
+            });
+        } catch (error) {
+            if (journey?.journeyId === activeJourneyId) journeyStatus.textContent = `${error.message} Konum güncellemesi durdu.`;
+        } finally {
+            locationUpdatePending = false;
+        }
+    }
+
+    async function optimizeJourneyRoute(point) {
+        if (!journey || !latestRoute || routeRefreshPending || Date.now() - lastRouteRefreshAt < 90000) return;
+        const activeJourneyId = journey.journeyId;
+        routeRefreshPending = true;
+        lastRouteRefreshAt = Date.now();
+        try {
+            const result = await apiRequest('/api/maps/route', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ destination: routeDestinationInput.value.trim(), latitude: point[0], longitude: point[1] })
+            });
+            if (journey?.journeyId !== activeJourneyId) return;
+            drawRoute(result, false);
+            lastOptimizedPoint = point;
+            journeyStatus.textContent = `Konumuna göre rota yenilendi • tahmini ${Math.max(1, Math.round(result.route.durationSeconds / 60))} dk kaldı.`;
+        } catch (error) {
+            if (journey?.journeyId === activeJourneyId) journeyStatus.textContent = `Güncel rota alınamadı; önceki rota gösteriliyor. ${error.message}`;
+        } finally {
+            routeRefreshPending = false;
+        }
+    }
+
+    function stopLocationWatch() {
+        if (locationWatchId !== null) navigator.geolocation.clearWatch(locationWatchId);
+        locationWatchId = null;
+    }
+
+    async function finishJourney(action) {
+        if (!journey || journeyFinishing) return;
+        journeyFinishing = true;
+        const activeJourney = journey;
+        stopLocationWatch();
+        try {
+            if (action === 'check-in') {
+                await apiRequest(`/api/journeys/${activeJourney.journeyId}/check-in`, { method: 'PATCH' });
+                journeyStatus.textContent = 'Varışın kaydedildi; canlı konum paylaşımı durduruldu.';
+            } else {
+                await apiRequest(`/api/journeys/${activeJourney.journeyId}`, { method: 'DELETE' });
+                journeyStatus.textContent = 'Yolculuk paylaşımı durduruldu.';
+            }
+            journey = null;
+            clearTimeout(journeyReminderTimeout);
+            shareJourneyBtn.disabled = true;
+            checkInJourneyBtn.disabled = true;
+            stopJourneyBtn.hidden = true;
+            startJourneyBtn.hidden = false;
+            startJourneyBtn.disabled = false;
+        } catch (error) {
+            journeyStatus.textContent = error.message;
+        } finally {
+            journeyFinishing = false;
+        }
+    }
 
     function openRoutePlanner(destination = '') {
         routeDestinationInput.value = destination;
@@ -349,6 +622,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (routeForm && routeMap) {
         routeForm.addEventListener('submit', (event) => {
             event.preventDefault();
+            if (journey) {
+                routeStatus.textContent = 'Etkin yolculuk varken yeni rota çizilemez. Önce check-in yap veya paylaşımı durdur.';
+                return;
+            }
             const destination = routeDestinationInput.value.trim();
             if (destination.length < 2) {
                 routeStatus.textContent = 'Bir varış noktası yaz.';
@@ -361,10 +638,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             calculateRouteBtn.disabled = true;
             routeResult.hidden = true;
+            journeyActions.hidden = true;
             routeStatus.textContent = 'Cihaz konumu alınıyor…';
             routeMapStatus.textContent = 'Rota hazırlanıyor…';
             navigator.geolocation.getCurrentPosition(async (position) => {
                 const start = [position.coords.latitude, position.coords.longitude];
+                lastOptimizedPoint = start;
                 showCurrentPosition(start, position.coords.accuracy, false);
                 try {
                     const result = await apiRequest('/api/maps/route', {
@@ -376,30 +655,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                             longitude: position.coords.longitude
                         })
                     });
-                    if (routeGeometryLayer) routeMap.removeLayer(routeGeometryLayer);
-                    if (destinationMarker) routeMap.removeLayer(destinationMarker);
-                    routeGeometryLayer = window.L.geoJSON(result.route.geometry, {
-                        style: { color: '#315c46', weight: 6, opacity: 0.9 }
-                    }).addTo(routeMap);
-                    const destinationPoint = [
-                        result.destinationPoint.latitude,
-                        result.destinationPoint.longitude
-                    ];
-                    destinationMarker = window.L.marker(destinationPoint)
-                        .bindPopup(result.destination).addTo(routeMap);
-                    routeMap.fitBounds(routeGeometryLayer.getBounds(), { padding: [28, 28] });
-
-                    const distance = result.route.distanceMeters;
-                    const duration = result.route.durationSeconds;
-                    document.getElementById('routeDestinationName').textContent = result.destination;
-                    document.getElementById('routeDistance').textContent = `${(distance / 1000).toFixed(1)} km`;
-                    document.getElementById('routeDuration').textContent = `${Math.max(1, Math.round(duration / 60))} dk (tahmini)`;
-                    routeResult.hidden = false;
+                    drawRoute(result);
+                    journeyActions.hidden = false;
+                    startJourneyBtn.hidden = false;
+                    journeyStatus.textContent = 'Rotan hazır. Canlı optimizasyon ve paylaşım yolculuk boyunca isteğe bağlıdır.';
                     routeStatus.textContent = 'Yaya yol ağına göre rota çizildi.';
-                    routeMapStatus.textContent = 'Rotan haritada gösteriliyor. Konum SheWay veritabanına kaydedilmedi.';
+                    routeMapStatus.textContent = 'Rotan haritada gösteriliyor. Bu aşamada konum paylaşılmıyor.';
                 } catch (error) {
-                    routeStatus.textContent = error.message;
-                    routeMapStatus.textContent = 'Rota çizilemedi. Varış yerini veya bağlantını kontrol edip yeniden dene.';
+                    let cached = null;
+                    try { cached = JSON.parse(sessionStorage.getItem('sheway.lastRoute') || 'null'); } catch { cached = null; }
+                    if (cached?.destinationQuery?.toLocaleLowerCase('tr-TR') === destination.toLocaleLowerCase('tr-TR')
+                        && cached.result?.route?.geometry) {
+                        drawRoute(cached.result);
+                        journeyActions.hidden = false;
+                        journeyStatus.textContent = 'Bağlantı yok. Bu sekmede saklanan önceki rota gösteriliyor; canlı değil.';
+                        routeStatus.textContent = `${error.message} Son kayıtlı rota çevrimdışı önbellekten açıldı.`;
+                        routeMapStatus.textContent = `Son rota ${new Date(cached.savedAt).toLocaleString('tr-TR')} tarihinde kaydedildi; konum güncel olmayabilir.`;
+                    } else {
+                        routeStatus.textContent = error.message;
+                        routeMapStatus.textContent = 'Rota çizilemedi. Varış yerini veya bağlantını kontrol edip yeniden dene.';
+                    }
                 } finally {
                     calculateRouteBtn.disabled = false;
                 }
@@ -412,6 +687,105 @@ document.addEventListener('DOMContentLoaded', async () => {
             }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
         });
     }
+
+    startJourneyBtn.addEventListener('click', () => {
+        if (!latestRoute || !navigator.geolocation) {
+            journeyStatus.textContent = 'Canlı yolculuk için önce rota çiz ve konum izni ver.';
+            return;
+        }
+        startJourneyBtn.disabled = true;
+        journeyStatus.textContent = 'Canlı yolculuk başlatılıyor…';
+        navigator.geolocation.getCurrentPosition(async (position) => {
+            const point = [position.coords.latitude, position.coords.longitude];
+            try {
+                batteryManager = null;
+                if (document.getElementById('shareBatteryToggle').checked && typeof navigator.getBattery === 'function') {
+                    batteryManager = await navigator.getBattery().catch(() => null);
+                }
+                const created = await apiRequest('/api/journeys', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        destination: routeDestinationInput.value.trim(), latitude: point[0], longitude: point[1],
+                        accuracyMeters: position.coords.accuracy,
+                        durationSeconds: latestRoute.route.durationSeconds,
+                        batteryPercent: document.getElementById('shareBatteryToggle').checked && batteryManager
+                            ? Math.round(batteryManager.level * 100) : null
+                    })
+                });
+                journey = created;
+                currentWatchedPoint = point;
+                shareJourneyBtn.disabled = false;
+                checkInJourneyBtn.disabled = false;
+                stopJourneyBtn.hidden = false;
+                startJourneyBtn.hidden = true;
+                journeyStatus.textContent = 'Canlı takip açık. Rota, konumun yaklaşık 150 m değiştiğinde yeniden hesaplanır.';
+                lastOptimizedPoint = point;
+                lastLocationSentAt = Date.now();
+                lastRouteRefreshAt = 0;
+                const placesRefreshState = { point, at: Date.now() };
+                const destinationPoint = [latestRoute.destinationPoint.latitude, latestRoute.destinationPoint.longitude];
+                journeyReminderTimeout = window.setTimeout(() => {
+                    if (!journey) return;
+                    journeyStatus.textContent = 'Tahmini varış zamanı geçti. Güvendeysen check-in yap; bağlantıyı alanlar gecikme durumunu görebilir.';
+                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                        new Notification('SheWay varış hatırlatması', { body: 'Güvendeysen yolculuk ekranından check-in yap.' });
+                    }
+                }, Math.min(Math.max(latestRoute.route.durationSeconds * 1000 + 300000, 300000), 24 * 60 * 60 * 1000));
+                locationWatchId = navigator.geolocation.watchPosition((nextPosition) => {
+                    const nextPoint = [nextPosition.coords.latitude, nextPosition.coords.longitude];
+                    currentWatchedPoint = nextPoint;
+                    showCurrentPosition(nextPoint, nextPosition.coords.accuracy, false, false);
+                    updateJourneyLocation(nextPoint, nextPosition.coords.accuracy);
+                    const movement = lastOptimizedPoint ? distanceMeters(lastOptimizedPoint, nextPoint) : Infinity;
+                    if (movement >= 150) optimizeJourneyRoute(nextPoint);
+                    if (document.getElementById('autoCheckInToggle').checked && distanceMeters(destinationPoint, nextPoint) <= 100) {
+                        finishJourney('check-in');
+                        journeyStatus.textContent = 'Varış noktasına ulaştığın algılandı; güvenli varış bildirimi gönderiliyor.';
+                        return;
+                    }
+                    if (distanceMeters(placesRefreshState.point, nextPoint) >= 500 && Date.now() - placesRefreshState.at >= 120000) {
+                        placesRefreshState.point = nextPoint;
+                        placesRefreshState.at = Date.now();
+                        loadNearbyPlaces(nextPoint);
+                        loadRiskZones(nextPoint);
+                    }
+                }, (error) => {
+                    journeyStatus.textContent = error.code === error.PERMISSION_DENIED
+                        ? 'Konum izni kaldırıldı. Check-in yap veya paylaşımı durdur.'
+                        : 'Canlı konum alınamadı. Önceki konum bağlantıda görünür.';
+                }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+                journeyFinishing = false;
+            } catch (error) {
+                journeyStatus.textContent = error.message;
+                startJourneyBtn.disabled = false;
+            }
+        }, (error) => {
+            journeyStatus.textContent = error.code === error.PERMISSION_DENIED
+                ? 'Canlı paylaşım için konum izni gerekli.'
+                : 'Konum alınamadı; canlı yolculuk başlatılamadı.';
+            startJourneyBtn.disabled = false;
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    });
+
+    shareJourneyBtn.addEventListener('click', async () => {
+        if (!journey?.shareUrl) return;
+        if (['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)) {
+            journeyStatus.textContent = 'Bu geliştirme adresi yalnızca bu bilgisayardan açılır. Başka birinin izlemesi için uygulamanın herkese açık HTTPS adresinde yayımlanması gerekir.';
+            return;
+        }
+        try {
+            if (navigator.share) {
+                await navigator.share({ title: 'SheWay canlı yolculuk', text: 'Canlı yolculuğumu buradan takip edebilirsin.', url: journey.shareUrl });
+            } else {
+                await navigator.clipboard.writeText(journey.shareUrl);
+                journeyStatus.textContent = 'Güvenli paylaşım bağlantısı panoya kopyalandı.';
+            }
+        } catch (error) {
+            if (error.name !== 'AbortError') journeyStatus.textContent = 'Bağlantı paylaşılamadı. Tarayıcı izinlerini kontrol et.';
+        }
+    });
+    checkInJourneyBtn.addEventListener('click', () => finishJourney('check-in'));
+    stopJourneyBtn.addEventListener('click', () => finishJourney('stop'));
 
     // Gerçek kullanıcı araması ve arkadaşlık istekleri.
     const userSearchBtn = document.getElementById('usernameSearchBtn');
@@ -529,7 +903,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         name.textContent = person.fullName || person.username;
         const handle = document.createElement('div');
         handle.style.cssText = 'font-size:0.84rem;color:var(--text-secondary);';
-        handle.textContent = `@${person.username}${label ? ` • ${label}` : ''}`;
+        const statusText = person.status ? ` • ${({ on_route: 'Yoldayım', home_safe: 'Güvendeyim', at_campus: 'Kampüsteyim', busy: 'Meşgulüm' })[person.status] || ''}` : '';
+        handle.textContent = `@${person.username}${label ? ` • ${label}` : ''}${statusText}`;
         details.append(name, handle);
         const controls = document.createElement('div');
         controls.style.cssText = 'display:flex;gap:0.4rem;flex-wrap:wrap;';
@@ -558,6 +933,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function refreshFriendships() {
         try {
             const result = await apiRequest('/api/friendships');
+            const statusResult = await apiRequest('/api/friend-statuses');
+            const friendStatuses = new Map(statusResult.statuses.map((status) => [status.username, status.status]));
             const records = result.friendships;
             incomingRequests.replaceChildren();
             friendsList.replaceChildren();
@@ -582,6 +959,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const otherPerson = isRequester
                     ? { fullName: item.addresseeFullName, username: item.addresseeUsername }
                     : { fullName: item.requesterFullName, username: item.requesterUsername };
+                otherPerson.status = friendStatuses.get(otherPerson.username);
                 renderRelationshipRow(friendsList, otherPerson, 'arkadaş', [
                     { label: 'Mesaj Gönder', primary: true, run: async () => openConversationWithUser(otherPerson) },
                     { label: 'Arkadaşlıktan Çıkar', run: () => apiRequest(`/api/friendships/${item.friendshipId}`, { method: 'DELETE' }) }
@@ -658,6 +1036,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     refreshFriendships();
 
+    document.getElementById('saveFriendStatusBtn')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const feedback = document.getElementById('friendStatusFeedback');
+        button.disabled = true;
+        try {
+            const result = await apiRequest('/api/friend-status', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: document.getElementById('friendStatusSelect').value })
+            });
+            feedback.textContent = `Durum paylaşıldı; ${result.expiresInHours} saat sonra otomatik kalkar.`;
+            await refreshFriendships();
+        } catch (error) {
+            feedback.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+
     // Özel Mesajlaşma (DM)
     const chatForm = document.getElementById('chatForm');
     const chatInput = document.getElementById('chatInput');
@@ -692,30 +1088,241 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sosBtn = document.getElementById('triggerSosBtn');
     const sosActivePanel = document.getElementById('sosActivePanel');
     const cancelSosBtn = document.getElementById('cancelSosBtn');
+    let activeSosId = null;
+
+    async function createSosRecord(triggerType) {
+        const feedback = document.getElementById('sosCoords');
+        feedback.textContent = 'SOS kaydı oluşturuluyor…';
+        try {
+            const result = await apiRequest('/api/sos/trigger', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    triggerType,
+                    latitude: latestKnownPoint?.[0] ?? null,
+                    longitude: latestKnownPoint?.[1] ?? null
+                })
+            });
+            activeSosId = result.sosId;
+            feedback.textContent = 'SOS kaydedildi ve SheWay içindeki güven çemberine bildirildi. 112 otomatik aranmadı; konum SMS ile ayrıca paylaşılabilir.';
+            if (latestKnownPoint) return;
+            navigator.geolocation?.getCurrentPosition(async (position) => {
+                latestKnownPoint = [position.coords.latitude, position.coords.longitude];
+                try {
+                    await apiRequest(`/api/sos/${activeSosId}/location`, {
+                        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ latitude: latestKnownPoint[0], longitude: latestKnownPoint[1] })
+                    });
+                    feedback.textContent = `SOS konumu kaydedildi: ${latestKnownPoint[0].toFixed(4)}, ${latestKnownPoint[1].toFixed(4)}. 112 otomatik aranmadı.`;
+                } catch { /* İlk SOS kaydı korunur; konum güncellenemeyebilir. */ }
+            }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+        } catch (error) {
+            feedback.textContent = error.message;
+        }
+    }
 
     if (sosBtn && sosActivePanel) {
         sosBtn.addEventListener('click', () => {
             sosActivePanel.style.display = 'block';
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                        document.getElementById('sosCoords').textContent =
-                            `Enlem: ${pos.coords.latitude.toFixed(4)}° K, Boylam: ${pos.coords.longitude.toFixed(4)}° D`;
-                    },
-                    () => {
-                        document.getElementById('sosCoords').textContent =
-                            'Konum izni verilmedi; son bilinen bölge: İstanbul';
-                    }
-                );
-            }
+            createSosRecord('button');
         });
     }
 
     if (cancelSosBtn && sosActivePanel) {
-        cancelSosBtn.addEventListener('click', () => {
+        cancelSosBtn.addEventListener('click', async () => {
+            if (activeSosId) {
+                try { await apiRequest(`/api/sos/${activeSosId}/cancel`, { method: 'PATCH' }); } catch { /* Panel yine kapatılabilir. */ }
+            }
+            activeSosId = null;
             sosActivePanel.style.display = 'none';
         });
     }
+
+    document.getElementById('smsFallbackBtn')?.addEventListener('click', async () => {
+        const button = document.getElementById('smsFallbackBtn');
+        button.disabled = true;
+        try {
+            let contacts;
+            try {
+                const result = await apiRequest('/api/emergency-contacts');
+                contacts = result.contacts;
+            } catch {
+                contacts = JSON.parse(sessionStorage.getItem(`sheway.emergencyContacts.${currentUser.userId}`) || '[]');
+            }
+            const contact = contacts.sort((a, b) => a.priorityOrder - b.priorityOrder)[0];
+            if (!contact) throw new Error('Önce Kişilerim bölümüne SMS alabilecek bir telefon numarası ekle.');
+            const openSms = (point) => {
+                const mapLink = point ? `https://maps.google.com/?q=${point[0]},${point[1]}` : 'Konum izni yok';
+                const message = `YARDIM! Konumumu paylaşmak istiyorum: ${mapLink}`;
+                const smsPhone = contact.phone.replace(/[^\d+]/g, '');
+                window.location.href = `sms:${smsPhone}?body=${encodeURIComponent(message)}`;
+            };
+            if (latestKnownPoint) openSms(latestKnownPoint);
+            else if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => openSms([position.coords.latitude, position.coords.longitude]),
+                    () => openSms(null), { enableHighAccuracy: true, timeout: 10000 }
+                );
+            } else openSms(null);
+        } catch (error) {
+            window.alert(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    const armShakeSosBtn = document.getElementById('armShakeSosBtn');
+    const disableShakeSosBtn = document.getElementById('disableShakeSosBtn');
+    const shakeSosStatus = document.getElementById('shakeSosStatus');
+    let shakeSosArmed = false;
+    let shakeTimes = [];
+    let previousAcceleration = null;
+    let lastShakeAt = 0;
+    function onDeviceMotion(event) {
+        const acceleration = event.acceleration;
+        let impulse = 0;
+        if (acceleration && [acceleration.x, acceleration.y, acceleration.z].every(Number.isFinite)) {
+            impulse = Math.hypot(acceleration.x, acceleration.y, acceleration.z);
+        } else {
+            const gravity = event.accelerationIncludingGravity;
+            if (!gravity || ![gravity.x, gravity.y, gravity.z].every(Number.isFinite)) return;
+            const current = [gravity.x, gravity.y, gravity.z];
+            if (previousAcceleration) impulse = Math.hypot(...current.map((value, index) => value - previousAcceleration[index]));
+            previousAcceleration = current;
+        }
+        const now = Date.now();
+        if (impulse < 13 || now - lastShakeAt < 350) return;
+        lastShakeAt = now;
+        shakeTimes = shakeTimes.filter((time) => now - time < 2500);
+        shakeTimes.push(now);
+        if (shakeTimes.length >= 3 && shakeSosArmed) {
+            shakeSosArmed = false;
+            window.removeEventListener('devicemotion', onDeviceMotion);
+            disableShakeSosBtn.disabled = true;
+            armShakeSosBtn.disabled = false;
+            shakeSosStatus.textContent = 'Üç hareket algılandı. Sessiz SOS kaydı gönderiliyor.';
+            sosActivePanel.style.display = 'block';
+            createSosRecord('shake');
+        }
+    }
+    armShakeSosBtn?.addEventListener('click', async () => {
+        try {
+            if (!('DeviceMotionEvent' in window)) throw new Error('Bu tarayıcı hareket algılayıcısını desteklemiyor.');
+            if (typeof DeviceMotionEvent.requestPermission === 'function') {
+                const permission = await DeviceMotionEvent.requestPermission();
+                if (permission !== 'granted') throw new Error('Hareket algılayıcısı izni verilmedi.');
+            }
+            shakeSosArmed = true;
+            shakeTimes = [];
+            window.addEventListener('devicemotion', onDeviceMotion);
+            armShakeSosBtn.disabled = true;
+            disableShakeSosBtn.disabled = false;
+            shakeSosStatus.textContent = 'Salla SOS açık. Üç belirgin sallama sessiz SOS kaydı oluşturur; telefon kilitliyken çalışmaz.';
+        } catch (error) {
+            shakeSosStatus.textContent = error.message;
+        }
+    });
+    disableShakeSosBtn?.addEventListener('click', () => {
+        shakeSosArmed = false;
+        shakeTimes = [];
+        window.removeEventListener('devicemotion', onDeviceMotion);
+        disableShakeSosBtn.disabled = true;
+        armShakeSosBtn.disabled = false;
+        shakeSosStatus.textContent = 'Salla SOS kapatıldı.';
+    });
+
+    const decoyOverlay = document.getElementById('decoyOverlay');
+    const decoyDisplay = document.getElementById('decoyDisplay');
+    const decoyTitle = document.getElementById('decoyTitle');
+    const decoyKeys = document.getElementById('decoyKeys');
+    let decoyValue = '0';
+    let decoyStored = null;
+    let decoyOperator = null;
+    let decoyExitTaps = 0;
+    let decoyExitTimer = null;
+    const calculatorButtons = [
+        ['C', 'clear'], ['±', 'sign'], ['%', 'percent'], ['÷', 'operator'],
+        ['7', 'digit'], ['8', 'digit'], ['9', 'digit'], ['×', 'operator'],
+        ['4', 'digit'], ['5', 'digit'], ['6', 'digit'], ['−', 'operator'],
+        ['1', 'digit'], ['2', 'digit'], ['3', 'digit'], ['+', 'operator'],
+        ['0', 'digit'], ['.', 'decimal'], ['=', 'equals']
+    ];
+    calculatorButtons.forEach(([label, action]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.dataset.action = action;
+        button.addEventListener('click', () => {
+            if (action === 'clear') { decoyValue = '0'; decoyStored = null; decoyOperator = null; }
+            else if (action === 'digit') decoyValue = decoyValue === '0' ? label : `${decoyValue}${label}`;
+            else if (action === 'decimal' && !decoyValue.includes('.')) decoyValue += '.';
+            else if (action === 'sign') decoyValue = String(-Number(decoyValue));
+            else if (action === 'percent') decoyValue = String(Number(decoyValue) / 100);
+            else if (action === 'operator') { decoyStored = Number(decoyValue); decoyOperator = label; decoyValue = '0'; }
+            else if (action === 'equals' && decoyStored !== null) {
+                const right = Number(decoyValue);
+                const operations = { '+': (a, b) => a + b, '−': (a, b) => a - b, '×': (a, b) => a * b, '÷': (a, b) => b === 0 ? 0 : a / b };
+                decoyValue = String(operations[decoyOperator]?.(decoyStored, right) ?? right);
+                decoyStored = null;
+                decoyOperator = null;
+            }
+            decoyDisplay.textContent = decoyValue.slice(0, 16);
+        });
+        decoyKeys.appendChild(button);
+    });
+    document.getElementById('openDecoyBtn')?.addEventListener('click', () => { decoyOverlay.hidden = false; });
+    decoyTitle.addEventListener('click', () => {
+        decoyExitTaps += 1;
+        clearTimeout(decoyExitTimer);
+        decoyExitTimer = setTimeout(() => { decoyExitTaps = 0; }, 1800);
+        if (decoyExitTaps >= 3) {
+            decoyOverlay.hidden = true;
+            decoyExitTaps = 0;
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !decoyOverlay.hidden) decoyOverlay.hidden = true;
+    });
+
+    const startSirenBtn = document.getElementById('startSirenBtn');
+    const stopSirenBtn = document.getElementById('stopSirenBtn');
+    let sirenContext = null;
+    let sirenInterval = null;
+    function stopSiren() {
+        clearInterval(sirenInterval);
+        sirenInterval = null;
+        document.body.classList.remove('siren-active');
+        startSirenBtn.disabled = false;
+        stopSirenBtn.disabled = true;
+        sirenContext?.close().catch(() => {});
+        sirenContext = null;
+    }
+    startSirenBtn?.addEventListener('click', async () => {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+            shakeSosStatus.textContent = 'Bu tarayıcı sesli uyarıyı desteklemiyor.';
+            return;
+        }
+        sirenContext = new AudioContextClass();
+        await sirenContext.resume();
+        const tones = [740, 980];
+        let toneIndex = 0;
+        sirenInterval = window.setInterval(() => {
+            const oscillator = sirenContext.createOscillator();
+            const gain = sirenContext.createGain();
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.value = tones[toneIndex++ % tones.length];
+            gain.gain.value = 0.16;
+            oscillator.connect(gain);
+            gain.connect(sirenContext.destination);
+            oscillator.start();
+            oscillator.stop(sirenContext.currentTime + 0.28);
+        }, 420);
+        document.body.classList.add('siren-active');
+        startSirenBtn.disabled = true;
+        stopSirenBtn.disabled = false;
+    });
+    stopSirenBtn?.addEventListener('click', stopSiren);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopSiren(); });
 
     // Sesli Acil Durum Algılama (YARDIM / İMDAT)
     const startVoiceBtn = document.getElementById('startVoiceBtn');
@@ -727,13 +1334,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
 
-    function triggerKeywordDetected(word) {
+    let lastVoiceSosAt = 0;
+    function triggerKeywordDetected(word, isSimulation = false) {
         if (!voiceAlertBox) return;
         voiceAlertBox.style.display = 'block';
         document.getElementById('detectedWordText').textContent = word;
         const item = document.createElement('li');
         item.textContent = `${new Date().toLocaleTimeString('tr-TR')} — "${word}" algılandı`;
         voiceHistoryList.prepend(item);
+        if (!isSimulation && Date.now() - lastVoiceSosAt > 60000) {
+            lastVoiceSosAt = Date.now();
+            sosActivePanel.style.display = 'block';
+            createSosRecord('voice');
+        }
     }
 
     if (startVoiceBtn) {
@@ -767,7 +1380,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const simKeywordBtn = document.getElementById('simulateKeywordBtn');
     if (simKeywordBtn) {
-        simKeywordBtn.addEventListener('click', () => triggerKeywordDetected('YARDIM'));
+        simKeywordBtn.addEventListener('click', () => triggerKeywordDetected('YARDIM', true));
     }
 
     // Simüle Edilmiş Sahte Arama
@@ -847,6 +1460,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function loadEmergencyContacts() {
         try {
             const result = await apiRequest('/api/emergency-contacts');
+            sessionStorage.setItem(`sheway.emergencyContacts.${currentUser.userId}`, JSON.stringify(
+                result.contacts.map(({ contactName, phone, priorityOrder }) => ({ contactName, phone, priorityOrder }))
+            ));
             emergencyList.replaceChildren();
             if (!result.contacts.length) {
                 emergencyList.textContent = 'Henüz acil durum kişisi eklenmemiş.';

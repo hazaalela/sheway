@@ -19,9 +19,12 @@ const localFrontendOrigins = process.env.NODE_ENV === 'production' ? [] : [
   'http://localhost:5500',
   'http://127.0.0.1:5500'
 ];
+const configuredFrontendOrigins = (process.env.FRONTEND_ORIGINS || '')
+  .split(',').map((origin) => origin.trim()).filter(Boolean);
+const allowedFrontendOrigins = new Set([...localFrontendOrigins, ...configuredFrontendOrigins]);
 app.use((req, res, next) => {
   const origin = req.get('Origin');
-  if (origin && localFrontendOrigins.includes(origin)) {
+  if (origin && allowedFrontendOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
@@ -67,6 +70,15 @@ function createOnePerSecondQueue() {
     queue = request.catch(() => {});
     return request;
   };
+}
+
+function pointDistanceMeters(latitude1, longitude1, latitude2, longitude2) {
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const deltaLatitude = radians(latitude2 - latitude1);
+  const deltaLongitude = radians(longitude2 - longitude1);
+  const value = Math.sin(deltaLatitude / 2) ** 2
+    + Math.cos(radians(latitude1)) * Math.cos(radians(latitude2)) * Math.sin(deltaLongitude / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 }
 
 const geocodeQueue = createOnePerSecondQueue();
@@ -849,6 +861,347 @@ app.post('/api/maps/route', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/maps/risk', requireAuth, async (req, res) => {
+  const latitude = Number(req.query.latitude);
+  const longitude = Number(req.query.longitude);
+  const radiusMeters = Number(req.query.radius || 2000);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+      || !Number.isInteger(radiusMeters) || radiusMeters < 250 || radiusMeters > 3000) {
+    return res.status(400).json({ error: 'Geçerli konum ve 250–3000 metre arası arama yarıçapı girin.' });
+  }
+  try {
+    const latDelta = radiusMeters / 110000;
+    const lonDelta = radiusMeters / Math.max(10000, 110000 * Math.cos(latitude * Math.PI / 180));
+    const pool = await getPool();
+    const [reportsResult, zonesResult] = await Promise.all([
+      pool.request()
+        .input('minLatitude', sql.Decimal(9, 6), Math.max(-90, latitude - latDelta))
+        .input('maxLatitude', sql.Decimal(9, 6), Math.min(90, latitude + latDelta))
+        .input('minLongitude', sql.Decimal(9, 6), Math.max(-180, longitude - lonDelta))
+        .input('maxLongitude', sql.Decimal(9, 6), Math.min(180, longitude + lonDelta))
+        .query(`SELECT user_id AS userId, latitude, longitude, report_type AS reportType,
+                       reported_at AS reportedAt, DATEPART(HOUR, DATEADD(HOUR, 3, reported_at)) AS localHour
+                FROM dbo.user_reports
+                WHERE status = N'visible' AND reported_at >= DATEADD(DAY, -30, SYSUTCDATETIME())
+                  AND latitude BETWEEN @minLatitude AND @maxLatitude
+                  AND longitude BETWEEN @minLongitude AND @maxLongitude`),
+      pool.request().query(`SELECT zone_name AS zoneName, center_latitude AS latitude,
+                                  center_longitude AS longitude, radius_meters AS radiusMeters,
+                                  severity, start_hour_local AS startHourLocal, end_hour_local AS endHourLocal, source
+                           FROM dbo.risk_zones
+                           WHERE valid_until IS NULL OR valid_until > SYSUTCDATETIME()`)
+    ]);
+    const now = new Date();
+    const localHour = new Date(now.getTime() + 3 * 60 * 60 * 1000).getUTCHours();
+    const groups = new Map();
+    reportsResult.recordset.forEach((report) => {
+      if (pointDistanceMeters(latitude, longitude, Number(report.latitude), Number(report.longitude)) > radiusMeters) return;
+      const hourDiff = Math.abs(localHour - Number(report.localHour));
+      const timeWeight = Math.max(0.1, 1 - Math.min(hourDiff, 24 - hourDiff) / 12);
+      const daysOld = Math.max(0, (now - new Date(report.reportedAt)) / 86400000);
+      const weight = timeWeight * Math.exp(-daysOld / 14);
+      const gridKey = `${(Math.round(Number(report.latitude) * 125) / 125).toFixed(3)},${(Math.round(Number(report.longitude) * 125) / 125).toFixed(3)}`;
+      const group = groups.get(gridKey) || {
+        latitude: 0, longitude: 0, samples: 0, weightedReports: 0, authors: new Set(), reportTypes: new Set()
+      };
+      group.latitude += Number(report.latitude);
+      group.longitude += Number(report.longitude);
+      group.samples += 1;
+      group.weightedReports += weight;
+      group.authors.add(Number(report.userId));
+      group.reportTypes.add(report.reportType);
+      groups.set(gridKey, group);
+    });
+    const reportZones = [...groups.values()]
+      .filter((group) => group.authors.size >= 3)
+      .map((group) => ({
+        latitude: group.latitude / group.samples,
+        longitude: group.longitude / group.samples,
+        radiusMeters: 220,
+        level: group.weightedReports >= 2.5 ? 'elevated' : 'advisory',
+        signalCount: group.authors.size,
+        source: 'community_reports',
+        reportTypes: [...group.reportTypes]
+      }));
+    const curatedZones = zonesResult.recordset.filter((zone) => {
+      const hour = localHour;
+      const start = Number(zone.startHourLocal);
+      const end = Number(zone.endHourLocal);
+      const inHours = start <= end ? hour >= start && hour < end : hour >= start || hour < end;
+      return inHours
+        && pointDistanceMeters(latitude, longitude, Number(zone.latitude), Number(zone.longitude)) <= radiusMeters;
+    }).map((zone) => ({
+      latitude: Number(zone.latitude), longitude: Number(zone.longitude),
+      radiusMeters: Number(zone.radiusMeters), level: zone.severity,
+      name: zone.zoneName, source: zone.source
+    }));
+    return res.json({ localHour, radiusMeters, zones: [...curatedZones, ...reportZones] });
+  } catch (error) {
+    console.error('Saat dilimine göre risk bilgisi yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Dikkat bildirimleri şu anda alınamıyor.' });
+  }
+});
+
+app.post('/api/reports', requireAuth, async (req, res) => {
+  const latitude = Number(req.body?.latitude);
+  const longitude = Number(req.body?.longitude);
+  const reportType = req.body?.reportType;
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+  const allowedTypes = new Set(['poor_lighting', 'isolated', 'hazard', 'harassment', 'other']);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+      || !allowedTypes.has(reportType) || note.length > 300) {
+    return res.status(400).json({ error: 'Bildirim türü veya konum bilgisi geçersiz.' });
+  }
+  try {
+    const pool = await getPool();
+    const recentCount = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`SELECT COUNT_BIG(*) AS reportCount FROM dbo.user_reports
+              WHERE user_id = @userId AND reported_at >= DATEADD(HOUR, -1, SYSUTCDATETIME())`);
+    if (Number(recentCount.recordset[0].reportCount) >= 3) {
+      return res.status(429).json({ error: 'Saatte en fazla üç konum bildirimi gönderebilirsin.' });
+    }
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('latitude', sql.Decimal(9, 6), latitude)
+      .input('longitude', sql.Decimal(9, 6), longitude)
+      .input('reportType', sql.NVarChar(24), reportType)
+      .input('note', sql.NVarChar(300), note || null)
+      .query(`INSERT INTO dbo.user_reports (user_id, latitude, longitude, report_type, note)
+              VALUES (@userId, @latitude, @longitude, @reportType, @note)`);
+    return res.status(201).json({ ok: true, message: 'Bildirim alındı. Haritada yoğunluk için en az üç farklı kullanıcıdan bildirim gerekir.' });
+  } catch (error) {
+    console.error('Konum bildirimi kaydedilemedi:', error.message);
+    return res.status(500).json({ error: 'Konum bildirimi kaydedilemedi.' });
+  }
+});
+
+app.post('/api/journeys', requireAuth, async (req, res) => {
+  const destination = typeof req.body?.destination === 'string' ? req.body.destination.trim() : '';
+  const latitude = Number(req.body?.latitude);
+  const longitude = Number(req.body?.longitude);
+  const durationSeconds = Number(req.body?.durationSeconds);
+  const batteryPercent = req.body?.batteryPercent === null || req.body?.batteryPercent === undefined
+    ? null : Number(req.body.batteryPercent);
+  const accuracyMeters = req.body?.accuracyMeters === null || req.body?.accuracyMeters === undefined
+    ? null : Number(req.body.accuracyMeters);
+  if (destination.length < 2 || destination.length > 200
+      || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+      || !Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 86400
+      || (batteryPercent !== null && (!Number.isInteger(batteryPercent) || batteryPercent < 0 || batteryPercent > 100))
+      || (accuracyMeters !== null && (!Number.isFinite(accuracyMeters) || accuracyMeters < 0 || accuracyMeters > 100000))) {
+    return res.status(400).json({ error: 'Varış yeri, konum veya tahmini süre geçersiz.' });
+  }
+
+  const shareToken = crypto.randomBytes(32).toString('base64url');
+  const shareTokenHash = crypto.createHash('sha256').update(shareToken).digest('hex');
+  const origin = req.get('Origin');
+  const shareBase = origin && /^https?:\/\//i.test(origin) ? origin : `${req.protocol}://${req.get('host')}`;
+  const shareUrl = new URL(`shared-trip.html?token=${encodeURIComponent(shareToken)}`, `${shareBase.replace(/\/$/, '')}/`).toString();
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('tokenHash', sql.Char(64), shareTokenHash)
+      .input('destination', sql.NVarChar(200), destination)
+      .input('latitude', sql.Decimal(9, 6), latitude)
+      .input('longitude', sql.Decimal(9, 6), longitude)
+      .input('accuracyMeters', sql.Decimal(9, 2), accuracyMeters)
+      .input('batteryPercent', sql.TinyInt, batteryPercent)
+      .input('durationSeconds', sql.Int, durationSeconds)
+      .query(`
+        INSERT INTO dbo.journey_shares
+          (owner_user_id, share_token_hash, destination, current_latitude, current_longitude, location_accuracy_meters, battery_percent,
+           estimated_arrival_at, expires_at)
+        OUTPUT INSERTED.journey_share_id AS journeyId
+        VALUES
+          (@userId, @tokenHash, @destination, @latitude, @longitude, @accuracyMeters, @batteryPercent,
+           DATEADD(SECOND, @durationSeconds, SYSUTCDATETIME()), DATEADD(HOUR, 12, SYSUTCDATETIME()))
+      `);
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        MERGE dbo.user_statuses AS target
+        USING (SELECT @userId AS user_id) AS source ON target.user_id = source.user_id
+        WHEN MATCHED THEN UPDATE SET status = N'on_route', updated_at = SYSUTCDATETIME(), expires_at = DATEADD(HOUR, 12, SYSUTCDATETIME())
+        WHEN NOT MATCHED THEN INSERT (user_id, status, expires_at) VALUES (@userId, N'on_route', DATEADD(HOUR, 12, SYSUTCDATETIME()));
+      `);
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        INSERT INTO dbo.notifications (user_id, notification_type, notification_text)
+        SELECT DISTINCT CASE WHEN requester_id = @userId THEN addressee_id ELSE requester_id END,
+               N'friend_status', N'Bir SheWay arkadaşın yolculuğa başladı.'
+        FROM dbo.friendships
+        WHERE status = N'accepted' AND (requester_id = @userId OR addressee_id = @userId)
+      `);
+    return res.status(201).json({
+      ok: true,
+      journeyId: result.recordset[0].journeyId,
+      shareUrl,
+      expiresInHours: 12
+    });
+  } catch (error) {
+    console.error('Canlı yolculuk başlatılamadı:', error.message);
+    return res.status(500).json({ error: 'Yolculuk başlatılamadı. Veritabanı güncellemesini kontrol edip yeniden dene.' });
+  }
+});
+
+app.patch('/api/journeys/:id/location', requireAuth, async (req, res) => {
+  const journeyId = Number(req.params.id);
+  const latitude = Number(req.body?.latitude);
+  const longitude = Number(req.body?.longitude);
+  const rawBatteryPercent = req.body?.batteryPercent;
+  const batteryPercent = rawBatteryPercent === null || rawBatteryPercent === undefined
+    ? null : Number(rawBatteryPercent);
+  const rawAccuracy = req.body?.accuracyMeters;
+  const accuracyMeters = rawAccuracy === null || rawAccuracy === undefined ? null : Number(rawAccuracy);
+  const durationSeconds = req.body?.durationSeconds === undefined ? null : Number(req.body.durationSeconds);
+  if (!Number.isSafeInteger(journeyId) || journeyId < 1
+      || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+      || (batteryPercent !== null && (!Number.isInteger(batteryPercent) || batteryPercent < 0 || batteryPercent > 100))
+      || (accuracyMeters !== null && (!Number.isFinite(accuracyMeters) || accuracyMeters < 0 || accuracyMeters > 100000))
+      || (durationSeconds !== null && (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 86400))) {
+    return res.status(400).json({ error: 'Geçerli yolculuk ve konum bilgisi gerekli.' });
+  }
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('journeyId', sql.BigInt, journeyId)
+      .input('userId', sql.Int, req.userId)
+      .input('latitude', sql.Decimal(9, 6), latitude)
+      .input('longitude', sql.Decimal(9, 6), longitude)
+      .input('accuracyMeters', sql.Decimal(9, 2), accuracyMeters)
+      .input('batteryPercent', sql.TinyInt, batteryPercent)
+      .input('durationSeconds', sql.Int, durationSeconds)
+      .query(`
+        UPDATE dbo.journey_shares
+        SET current_latitude = @latitude, current_longitude = @longitude,
+            location_accuracy_meters = @accuracyMeters,
+            battery_percent = @batteryPercent,
+            estimated_arrival_at = CASE WHEN @durationSeconds IS NULL THEN estimated_arrival_at
+                                        ELSE DATEADD(SECOND, @durationSeconds, SYSUTCDATETIME()) END,
+            status = CASE WHEN @durationSeconds IS NOT NULL THEN N'active'
+                          WHEN estimated_arrival_at <= SYSUTCDATETIME() THEN N'overdue' ELSE N'active' END,
+            updated_at = SYSUTCDATETIME()
+        WHERE journey_share_id = @journeyId AND owner_user_id = @userId
+          AND status IN (N'active', N'overdue') AND expires_at > SYSUTCDATETIME()
+      `);
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Aktif yolculuk bulunamadı; yeniden başlat.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Canlı konum güncellenemedi:', error.message);
+    return res.status(500).json({ error: 'Canlı konum güncellenemedi.' });
+  }
+});
+
+app.patch('/api/journeys/:id/check-in', requireAuth, async (req, res) => {
+  const journeyId = Number(req.params.id);
+  if (!Number.isSafeInteger(journeyId) || journeyId < 1) return res.status(400).json({ error: 'Geçersiz yolculuk.' });
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('journeyId', sql.BigInt, journeyId)
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        UPDATE dbo.journey_shares
+        SET status = N'completed', current_latitude = NULL, current_longitude = NULL,
+            location_accuracy_meters = NULL, battery_percent = NULL, checked_in_at = SYSUTCDATETIME(), updated_at = SYSUTCDATETIME()
+        WHERE journey_share_id = @journeyId AND owner_user_id = @userId
+          AND status IN (N'active', N'overdue') AND expires_at > SYSUTCDATETIME()
+      `);
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Aktif yolculuk bulunamadı.' });
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('journeyId', sql.BigInt, journeyId)
+      .query(`
+        UPDATE dbo.user_statuses SET status = N'home_safe', updated_at = SYSUTCDATETIME(), expires_at = DATEADD(HOUR, 8, SYSUTCDATETIME())
+        WHERE user_id = @userId;
+        INSERT INTO dbo.notifications (user_id, notification_type, notification_text)
+        SELECT DISTINCT recipients.user_id, N'journey_safe', N'Bir SheWay kullanıcısı güvenle varış yaptığını bildirdi.'
+        FROM (
+          SELECT CASE WHEN requester_id = @userId THEN addressee_id ELSE requester_id END AS user_id
+          FROM dbo.friendships
+          WHERE status = N'accepted' AND (requester_id = @userId OR addressee_id = @userId)
+          UNION
+          SELECT linked_user_id AS user_id FROM dbo.emergency_contacts
+          WHERE owner_user_id = @userId AND linked_user_id IS NOT NULL
+        ) AS recipients
+      `);
+    return res.json({ ok: true, message: 'Varışın kaydedildi; canlı konum paylaşımı durduruldu.' });
+  } catch (error) {
+    console.error('Yolculuk check-in kaydedilemedi:', error.message);
+    return res.status(500).json({ error: 'Varış onayı kaydedilemedi.' });
+  }
+});
+
+app.delete('/api/journeys/:id', requireAuth, async (req, res) => {
+  const journeyId = Number(req.params.id);
+  if (!Number.isSafeInteger(journeyId) || journeyId < 1) return res.status(400).json({ error: 'Geçersiz yolculuk.' });
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('journeyId', sql.BigInt, journeyId)
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        UPDATE dbo.journey_shares
+        SET status = N'cancelled',
+            current_latitude = NULL, current_longitude = NULL, location_accuracy_meters = NULL,
+            battery_percent = NULL, updated_at = SYSUTCDATETIME()
+        WHERE journey_share_id = @journeyId AND owner_user_id = @userId
+          AND status IN (N'active', N'overdue')
+      `);
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Aktif yolculuk bulunamadı.' });
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`DELETE FROM dbo.user_statuses WHERE user_id = @userId AND status = N'on_route'`);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Yolculuk paylaşımı durdurulamadı:', error.message);
+    return res.status(500).json({ error: 'Yolculuk paylaşımı durdurulamadı.' });
+  }
+});
+
+app.get('/api/journeys/share/:token', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const token = typeof req.params.token === 'string' ? req.params.token : '';
+  if (!/^[A-Za-z0-9_-]{40,50}$/.test(token)) return res.status(404).json({ error: 'Paylaşılan yolculuk bulunamadı.' });
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('tokenHash', sql.Char(64), tokenHash)
+      .query(`
+        UPDATE dbo.journey_shares
+        SET status = CASE WHEN expires_at <= SYSUTCDATETIME() THEN N'expired'
+                          WHEN estimated_arrival_at <= SYSUTCDATETIME() AND status = N'active' THEN N'overdue'
+                          ELSE status END,
+            current_latitude = CASE WHEN expires_at <= SYSUTCDATETIME() OR status IN (N'completed', N'cancelled', N'expired') THEN NULL ELSE current_latitude END,
+            current_longitude = CASE WHEN expires_at <= SYSUTCDATETIME() OR status IN (N'completed', N'cancelled', N'expired') THEN NULL ELSE current_longitude END,
+            location_accuracy_meters = CASE WHEN expires_at <= SYSUTCDATETIME() OR status IN (N'completed', N'cancelled', N'expired') THEN NULL ELSE location_accuracy_meters END,
+            battery_percent = CASE WHEN expires_at <= SYSUTCDATETIME() OR status IN (N'completed', N'cancelled', N'expired') THEN NULL ELSE battery_percent END
+        WHERE share_token_hash = @tokenHash;
+
+        SELECT destination, status, current_latitude AS latitude, current_longitude AS longitude,
+               location_accuracy_meters AS accuracyMeters,
+               battery_percent AS batteryPercent,
+               updated_at AS updatedAt, estimated_arrival_at AS estimatedArrivalAt, expires_at AS expiresAt
+        FROM dbo.journey_shares
+        WHERE share_token_hash = @tokenHash AND expires_at > SYSUTCDATETIME()
+      `);
+    const trip = result.recordset[0];
+    if (!trip) return res.status(404).json({ error: 'Paylaşılan yolculuk sona ermiş veya bulunamadı.' });
+    return res.json({ journey: trip });
+  } catch (error) {
+    console.error('Paylaşılan yolculuk yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Yolculuk bilgisi şu anda alınamıyor.' });
+  }
+});
+
 app.get('/api/users/search', requireAuth, async (req, res) => {
   const rawUsername = typeof req.query.username === 'string' ? req.query.username.trim() : '';
   const username = rawUsername.replace(/^@/, '').toLowerCase();
@@ -965,6 +1318,96 @@ app.get('/api/friendships', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Arkadaşlıklar yüklenemedi:', error.message);
     return res.status(500).json({ error: 'Arkadaşlıklar yüklenemedi.' });
+  }
+});
+
+app.put('/api/friend-status', requireAuth, async (req, res) => {
+  const status = req.body?.status;
+  const allowed = new Set(['on_route', 'home_safe', 'at_campus', 'busy']);
+  if (!allowed.has(status)) return res.status(400).json({ error: 'Geçerli bir durum seç.' });
+  const ttlHours = status === 'home_safe' ? 8 : status === 'on_route' ? 12 : status === 'at_campus' ? 12 : 4;
+  try {
+    const pool = await getPool();
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('status', sql.NVarChar(16), status)
+      .input('ttlHours', sql.Int, ttlHours)
+      .query(`
+        MERGE dbo.user_statuses AS target
+        USING (SELECT @userId AS user_id) AS source ON target.user_id = source.user_id
+        WHEN MATCHED THEN UPDATE SET status = @status, updated_at = SYSUTCDATETIME(), expires_at = DATEADD(HOUR, @ttlHours, SYSUTCDATETIME())
+        WHEN NOT MATCHED THEN INSERT (user_id, status, expires_at) VALUES (@userId, @status, DATEADD(HOUR, @ttlHours, SYSUTCDATETIME()));
+      `);
+    const statusLabel = {
+      on_route: 'yoldayım', home_safe: 'güvendeyim', at_campus: 'kampüsteyim', busy: 'meşgulüm'
+    }[status];
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('statusMessage', sql.NVarChar(500), `Bir SheWay arkadaşın “${statusLabel}” durumunu paylaştı.`)
+      .query(`
+        INSERT INTO dbo.notifications (user_id, notification_type, notification_text)
+        SELECT DISTINCT CASE WHEN requester_id = @userId THEN addressee_id ELSE requester_id END,
+               N'friend_status', @statusMessage
+        FROM dbo.friendships
+        WHERE status = N'accepted' AND (requester_id = @userId OR addressee_id = @userId)
+      `);
+    return res.json({ ok: true, status, expiresInHours: ttlHours });
+  } catch (error) {
+    console.error('Güven çemberi durumu kaydedilemedi:', error.message);
+    return res.status(500).json({ error: 'Durum kaydedilemedi.' });
+  }
+});
+
+app.get('/api/friend-statuses', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        SELECT u.username, p.full_name AS fullName, s.status, s.updated_at AS updatedAt
+        FROM dbo.friendships AS f
+        JOIN dbo.users AS u ON u.user_id = CASE WHEN f.requester_id = @userId THEN f.addressee_id ELSE f.requester_id END
+        LEFT JOIN dbo.profiles AS p ON p.user_id = u.user_id
+        LEFT JOIN dbo.user_statuses AS s ON s.user_id = u.user_id AND s.expires_at > SYSUTCDATETIME()
+        WHERE f.status = N'accepted' AND (f.requester_id = @userId OR f.addressee_id = @userId)
+      `);
+    return res.json({ statuses: result.recordset });
+  } catch (error) {
+    console.error('Arkadaş durumları yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Arkadaş durumları yüklenemedi.' });
+  }
+});
+
+app.get('/api/notifications', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        SELECT TOP (30) notification_id AS notificationId,
+               notification_type AS notificationType, notification_text AS notificationText,
+               is_read AS isRead, created_at AS createdAt
+        FROM dbo.notifications WHERE user_id = @userId
+        ORDER BY created_at DESC, notification_id DESC;
+        SELECT COUNT_BIG(*) AS unreadCount FROM dbo.notifications WHERE user_id = @userId AND is_read = 0;
+      `);
+    return res.json({ notifications: result.recordsets[0], unreadCount: Number(result.recordsets[1][0].unreadCount) });
+  } catch (error) {
+    console.error('Bildirimler yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Bildirimler yüklenemedi.' });
+  }
+});
+
+app.post('/api/notifications/read', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query('UPDATE dbo.notifications SET is_read = 1 WHERE user_id = @userId AND is_read = 0');
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Bildirimler okundu yapılamadı:', error.message);
+    return res.status(500).json({ error: 'Bildirimler güncellenemedi.' });
   }
 });
 
@@ -1246,6 +1689,93 @@ app.delete('/api/emergency-contacts/:id', requireAuth, async (req, res) => {
   }
 });
 
+app.post('/api/sos/trigger', requireAuth, async (req, res) => {
+  const triggerType = req.body?.triggerType;
+  const latitude = req.body?.latitude === null || req.body?.latitude === undefined ? null : Number(req.body.latitude);
+  const longitude = req.body?.longitude === null || req.body?.longitude === undefined ? null : Number(req.body.longitude);
+  if (!['button', 'shake', 'voice'].includes(triggerType)
+      || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90))
+      || (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))
+      || ((latitude === null) !== (longitude === null))) {
+    return res.status(400).json({ error: 'SOS tetikleme bilgisi geçersiz.' });
+  }
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('triggerType', sql.NVarChar(12), triggerType)
+      .input('latitude', sql.Decimal(9, 6), latitude)
+      .input('longitude', sql.Decimal(9, 6), longitude)
+      .query(`
+        INSERT INTO dbo.sos_logs (user_id, trigger_type, latitude, longitude)
+        OUTPUT INSERTED.sos_log_id AS sosId
+        VALUES (@userId, @triggerType, @latitude, @longitude)
+      `);
+    await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`
+        INSERT INTO dbo.notifications (user_id, notification_type, notification_text)
+        SELECT DISTINCT recipients.user_id, N'sos_alert', N'Güven çemberindeki bir kullanıcı SheWay üzerinden acil yardım uyarısı verdi.'
+        FROM (
+          SELECT CASE WHEN requester_id = @userId THEN addressee_id ELSE requester_id END AS user_id
+          FROM dbo.friendships
+          WHERE status = N'accepted' AND (requester_id = @userId OR addressee_id = @userId)
+          UNION
+          SELECT linked_user_id AS user_id FROM dbo.emergency_contacts
+          WHERE owner_user_id = @userId AND linked_user_id IS NOT NULL
+        ) AS recipients
+      `);
+    return res.status(201).json({ ok: true, sosId: result.recordset[0].sosId, notifiedInApp: true });
+  } catch (error) {
+    console.error('SOS kaydı oluşturulamadı:', error.message);
+    return res.status(500).json({ error: 'SOS kaydedilemedi. Acil servis otomatik aranmadı.' });
+  }
+});
+
+app.patch('/api/sos/:id/location', requireAuth, async (req, res) => {
+  const sosId = Number(req.params.id);
+  const latitude = Number(req.body?.latitude);
+  const longitude = Number(req.body?.longitude);
+  if (!Number.isSafeInteger(sosId) || sosId < 1
+      || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    return res.status(400).json({ error: 'SOS konumu geçersiz.' });
+  }
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('sosId', sql.BigInt, sosId)
+      .input('userId', sql.Int, req.userId)
+      .input('latitude', sql.Decimal(9, 6), latitude)
+      .input('longitude', sql.Decimal(9, 6), longitude)
+      .query(`UPDATE dbo.sos_logs SET latitude = @latitude, longitude = @longitude
+              WHERE sos_log_id = @sosId AND user_id = @userId AND status = N'active'`);
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Etkin SOS kaydı bulunamadı.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('SOS konumu kaydedilemedi:', error.message);
+    return res.status(500).json({ error: 'SOS konumu güncellenemedi.' });
+  }
+});
+
+app.patch('/api/sos/:id/cancel', requireAuth, async (req, res) => {
+  const sosId = Number(req.params.id);
+  if (!Number.isSafeInteger(sosId) || sosId < 1) return res.status(400).json({ error: 'Geçersiz SOS kaydı.' });
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('sosId', sql.BigInt, sosId)
+      .input('userId', sql.Int, req.userId)
+      .query(`UPDATE dbo.sos_logs SET status = N'cancelled', resolved_at = SYSUTCDATETIME()
+              WHERE sos_log_id = @sosId AND user_id = @userId AND status = N'active'`);
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Etkin SOS kaydı bulunamadı.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('SOS kaydı kapatılamadı:', error.message);
+    return res.status(500).json({ error: 'SOS kaydı kapatılamadı.' });
+  }
+});
+
 app.post('/api/auth/logout', requireAuth, async (req, res) => {
   try {
     const pool = await getPool();
@@ -1299,6 +1829,27 @@ app.post('/api/emergency/trigger', (req, res) => {
 // Diğer arayüz dosyalarını statik olarak sun.
 app.use(express.static(path.join(__dirname)));
 
+async function cleanTemporaryLocationData() {
+  try {
+    const pool = await getPool();
+    await pool.request().query(`
+      UPDATE dbo.journey_shares
+      SET status = N'expired', current_latitude = NULL, current_longitude = NULL,
+          location_accuracy_meters = NULL, battery_percent = NULL, updated_at = SYSUTCDATETIME()
+      WHERE expires_at <= SYSUTCDATETIME() AND status IN (N'active', N'overdue');
+      DELETE FROM dbo.journey_shares WHERE expires_at < DATEADD(DAY, -30, SYSUTCDATETIME());
+      DELETE FROM dbo.user_reports WHERE reported_at < DATEADD(DAY, -90, SYSUTCDATETIME());
+      DELETE FROM dbo.sos_logs WHERE triggered_at < DATEADD(DAY, -90, SYSUTCDATETIME());
+      DELETE FROM dbo.user_statuses WHERE expires_at <= SYSUTCDATETIME();
+    `);
+  } catch (error) {
+    console.error('Geçici konum verileri temizlenemedi:', error.message);
+  }
+}
+
 app.listen(PORT, () => {
   console.log(`SheWay çalışıyor: http://localhost:${PORT}`);
+  cleanTemporaryLocationData();
+  const cleanupTimer = setInterval(cleanTemporaryLocationData, 15 * 60 * 1000);
+  cleanupTimer.unref();
 });

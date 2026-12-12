@@ -201,6 +201,116 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'dbo.journey_shares', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.journey_shares (
+        journey_share_id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_journey_shares PRIMARY KEY,
+        owner_user_id INT NOT NULL,
+        share_token_hash CHAR(64) NOT NULL,
+        destination NVARCHAR(200) NOT NULL,
+        current_latitude DECIMAL(9,6) NULL,
+        current_longitude DECIMAL(9,6) NULL,
+        location_accuracy_meters DECIMAL(9,2) NULL,
+        battery_percent TINYINT NULL,
+        status NVARCHAR(12) NOT NULL CONSTRAINT DF_journey_shares_status DEFAULT (N'active'),
+        estimated_arrival_at DATETIME2(0) NOT NULL,
+        expires_at DATETIME2(0) NOT NULL,
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_journey_shares_created_at DEFAULT (SYSUTCDATETIME()),
+        updated_at DATETIME2(0) NOT NULL CONSTRAINT DF_journey_shares_updated_at DEFAULT (SYSUTCDATETIME()),
+        checked_in_at DATETIME2(0) NULL,
+        CONSTRAINT FK_journey_shares_users FOREIGN KEY (owner_user_id) REFERENCES dbo.users(user_id) ON DELETE CASCADE,
+        CONSTRAINT UQ_journey_shares_token_hash UNIQUE (share_token_hash),
+        CONSTRAINT CK_journey_shares_status CHECK (status IN (N'active', N'overdue', N'completed', N'cancelled', N'expired')),
+        CONSTRAINT CK_journey_shares_latitude CHECK (current_latitude IS NULL OR current_latitude BETWEEN -90 AND 90),
+        CONSTRAINT CK_journey_shares_longitude CHECK (current_longitude IS NULL OR current_longitude BETWEEN -180 AND 180),
+        CONSTRAINT CK_journey_shares_battery CHECK (battery_percent IS NULL OR battery_percent BETWEEN 0 AND 100)
+    );
+END;
+GO
+
+IF COL_LENGTH(N'dbo.journey_shares', N'location_accuracy_meters') IS NULL
+    ALTER TABLE dbo.journey_shares ADD location_accuracy_meters DECIMAL(9,2) NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_journey_shares_accuracy')
+    ALTER TABLE dbo.journey_shares ADD CONSTRAINT CK_journey_shares_accuracy CHECK (location_accuracy_meters IS NULL OR location_accuracy_meters BETWEEN 0 AND 100000);
+GO
+
+IF OBJECT_ID(N'dbo.risk_zones', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.risk_zones (
+        risk_zone_id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_risk_zones PRIMARY KEY,
+        zone_name NVARCHAR(160) NOT NULL,
+        center_latitude DECIMAL(9,6) NOT NULL,
+        center_longitude DECIMAL(9,6) NOT NULL,
+        radius_meters SMALLINT NOT NULL,
+        severity NVARCHAR(12) NOT NULL,
+        start_hour_local TINYINT NOT NULL,
+        end_hour_local TINYINT NOT NULL,
+        source NVARCHAR(120) NOT NULL,
+        reviewed_at DATETIME2(0) NULL,
+        valid_until DATETIME2(0) NULL,
+        CONSTRAINT CK_risk_zones_severity CHECK (severity IN (N'advisory', N'elevated')),
+        CONSTRAINT CK_risk_zones_hours CHECK (start_hour_local BETWEEN 0 AND 23 AND end_hour_local BETWEEN 0 AND 23),
+        CONSTRAINT CK_risk_zones_radius CHECK (radius_meters BETWEEN 50 AND 5000),
+        CONSTRAINT CK_risk_zones_latitude CHECK (center_latitude BETWEEN -90 AND 90),
+        CONSTRAINT CK_risk_zones_longitude CHECK (center_longitude BETWEEN -180 AND 180)
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.user_reports', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.user_reports (
+        user_report_id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_user_reports PRIMARY KEY,
+        user_id INT NOT NULL,
+        latitude DECIMAL(9,6) NOT NULL,
+        longitude DECIMAL(9,6) NOT NULL,
+        report_type NVARCHAR(24) NOT NULL,
+        note NVARCHAR(300) NULL,
+        status NVARCHAR(12) NOT NULL CONSTRAINT DF_user_reports_status DEFAULT (N'visible'),
+        reported_at DATETIME2(0) NOT NULL CONSTRAINT DF_user_reports_reported_at DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT FK_user_reports_users FOREIGN KEY (user_id) REFERENCES dbo.users(user_id) ON DELETE CASCADE,
+        CONSTRAINT CK_user_reports_type CHECK (report_type IN (N'poor_lighting', N'isolated', N'hazard', N'harassment', N'other')),
+        CONSTRAINT CK_user_reports_status CHECK (status IN (N'visible', N'under_review', N'removed')),
+        CONSTRAINT CK_user_reports_latitude CHECK (latitude BETWEEN -90 AND 90),
+        CONSTRAINT CK_user_reports_longitude CHECK (longitude BETWEEN -180 AND 180)
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.sos_logs', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.sos_logs (
+        sos_log_id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_sos_logs PRIMARY KEY,
+        user_id INT NOT NULL,
+        trigger_type NVARCHAR(12) NOT NULL,
+        latitude DECIMAL(9,6) NULL,
+        longitude DECIMAL(9,6) NULL,
+        status NVARCHAR(12) NOT NULL CONSTRAINT DF_sos_logs_status DEFAULT (N'active'),
+        triggered_at DATETIME2(0) NOT NULL CONSTRAINT DF_sos_logs_triggered_at DEFAULT (SYSUTCDATETIME()),
+        resolved_at DATETIME2(0) NULL,
+        CONSTRAINT FK_sos_logs_users FOREIGN KEY (user_id) REFERENCES dbo.users(user_id) ON DELETE CASCADE,
+        CONSTRAINT CK_sos_logs_trigger CHECK (trigger_type IN (N'button', N'shake', N'voice')),
+        CONSTRAINT CK_sos_logs_status CHECK (status IN (N'active', N'cancelled', N'resolved')),
+        CONSTRAINT CK_sos_logs_latitude CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
+        CONSTRAINT CK_sos_logs_longitude CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180)
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.user_statuses', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.user_statuses (
+        user_id INT NOT NULL CONSTRAINT PK_user_statuses PRIMARY KEY,
+        status NVARCHAR(16) NOT NULL,
+        updated_at DATETIME2(0) NOT NULL CONSTRAINT DF_user_statuses_updated_at DEFAULT (SYSUTCDATETIME()),
+        expires_at DATETIME2(0) NOT NULL,
+        CONSTRAINT FK_user_statuses_users FOREIGN KEY (user_id) REFERENCES dbo.users(user_id) ON DELETE CASCADE,
+        CONSTRAINT CK_user_statuses_value CHECK (status IN (N'on_route', N'home_safe', N'at_campus', N'busy'))
+    );
+END;
+GO
+
 IF OBJECT_ID(N'dbo.notifications', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.notifications (
@@ -225,6 +335,12 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_safe_locations_catego
     CREATE INDEX IX_safe_locations_category ON dbo.safe_locations (category);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_emergency_alerts_user_created_at' AND object_id = OBJECT_ID(N'dbo.emergency_alerts'))
     CREATE INDEX IX_emergency_alerts_user_created_at ON dbo.emergency_alerts (user_id, created_at DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_journey_shares_owner_status' AND object_id = OBJECT_ID(N'dbo.journey_shares'))
+    CREATE INDEX IX_journey_shares_owner_status ON dbo.journey_shares (owner_user_id, status, expires_at);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_user_reports_area_time' AND object_id = OBJECT_ID(N'dbo.user_reports'))
+    CREATE INDEX IX_user_reports_area_time ON dbo.user_reports (reported_at DESC, status, latitude, longitude);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_sos_logs_user_time' AND object_id = OBJECT_ID(N'dbo.sos_logs'))
+    CREATE INDEX IX_sos_logs_user_time ON dbo.sos_logs (user_id, triggered_at DESC);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_notifications_user_created_at' AND object_id = OBJECT_ID(N'dbo.notifications'))
     CREATE INDEX IX_notifications_user_created_at ON dbo.notifications (user_id, created_at DESC);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_auth_tokens_user_purpose' AND object_id = OBJECT_ID(N'dbo.auth_tokens'))

@@ -11,6 +11,7 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - E-posta: Nodemailer ile SMTP; yerel geliştirmede konsol taşıması
 - Google girişi: Google Identity Services ve sunucuda ID token doğrulaması
 - Harita, yakındaki yerler ve yürüyüş rotası: Leaflet, OpenStreetMap, bölgesel Overpass aynaları, Nominatim ve FOSSGIS yaya yönlendirme servisi
+- Canlı yolculuk, zamanlı dikkat bildirimleri ve cihaz izinleri: Geolocation, DeviceMotion, Web Share ve Service Worker web API'leri
 
 ## Gereksinimler
 
@@ -54,6 +55,8 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 
    Google girişini etkinleştirmek için Google Cloud Console'dan bir Web OAuth Client ID oluşturun, `.env` dosyasındaki `GOOGLE_CLIENT_ID` değerini doldurun ve `http://localhost:3000` adresini yetkili JavaScript kaynağı olarak ekleyin. Client ID herkese açık olabilir; SMTP parolası ve JWT anahtarı gizli tutulmalıdır.
 
+   Uygulamayı ayrı bir web adresi ve API sunucusuyla yayımlarsanız, tarayıcı adresini `.env` içindeki `FRONTEND_ORIGINS` listesine virgülle ayırarak ekleyin. Canlı yolculuk bağlantılarının başka cihazlarda açılabilmesi için uygulama herkese açık HTTPS adresinde çalışmalıdır; `localhost` bağlantısı paylaşılabilir değildir.
+
    Harita servisleri `.env.example` içindeki `NOMINATIM_BASE_URL`, `FOOT_ROUTING_BASE_URL`, `OVERPASS_EUROPE_BASE_URL` ve `OVERPASS_ASIA_BASE_URL` değerlerini varsayılan olarak kullanır. Varış yeri araması ve yakındaki yer sorgusu kullanıcı bu özellikleri başlattığında yapılır; çağrılar sıraya alınır ve yer sonuçları kısa süreli önbellekte tutulur. Bölgesel aynalar verilerini günde bir kez günceller; bu nedenle noktalar anlık güncelleme garantisi vermez.
 
 5. Sunucuyu başlatın:
@@ -92,6 +95,11 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - `emergency_contacts`: kullanıcının acil durum kişileri
 - `safe_locations`: kaynağı belirtilen kamusal noktalar ve doğrulanma bilgileri
 - `emergency_alerts`: acil durum tetikleme kayıtları ve konumları
+- `journey_shares`: süreli canlı yolculuk bağlantıları ve yalnızca güncel konum
+- `risk_zones`: zaman aralığı tanımlanmış yönetici/kurum dikkat bölgeleri
+- `user_reports`: zaman damgalı topluluk dikkat bildirimleri
+- `sos_logs`: sallama, ses veya düğme ile oluşturulan SOS kayıtları
+- `user_statuses`: süresi dolan güven çemberi durumları
 - `notifications`: kullanıcı bildirimleri
 - `auth_tokens`: e-posta doğrulama ve parola yenileme token özetleri
 - `oauth_accounts`: Google hesap eşlemesi
@@ -105,6 +113,11 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - `POST /api/auth/password/forgot` ve `/api/auth/password/reset`, süreli ve tek kullanımlık şifre yenileme bağlantısını yönetir.
 - `POST /api/auth/google`, Google ID token'ını sunucuda doğrular.
 - `POST /api/maps/route`, kullanıcının açıkça istediği varış yeri ve cihaz konumuyla yaya rotası hesaplar. Rota hesaplamasında koordinat ve varış yeri ilgili OpenStreetMap tabanlı servislere gönderilir; rotanın güvenli olduğunu garanti etmez.
+- `POST /api/journeys`, açık kullanıcı eylemiyle 12 saate kadar süren, rastgele paylaşım tokenı kullanan canlı yolculuk başlatır. Yalnızca token özeti veritabanında tutulur. `PATCH /api/journeys/:id/location`, `PATCH /api/journeys/:id/check-in`, `DELETE /api/journeys/:id` ve `GET /api/journeys/share/:token` konum güncelleme, varış, paylaşımı durdurma ve uygulamasız izleme akışını sağlar. Check-in veya sona erme anında koordinat ve pil bilgisi silinir; eski yolculuk kayıtları 30 gün sonra temizlenir.
+- `GET /api/maps/risk`, son 30 gündeki topluluk bildirimlerini saat dilimine ve saat yakınlığına göre ağırlıklandırır. Alan haritada yalnızca en az üç farklı hesaptan bildirim varsa gösterilir; bu bilgi güvenlik ölçümü veya garantisi değildir. Bildirimler 90 gün sonra silinir.
+- `POST /api/reports`, aydınlatma, ıssızlık, yol tehlikesi gibi konum bildirimlerini kaydeder ve hesap başına saatte üç bildirimle sınırlar.
+- `POST /api/sos/trigger`, düğme, sallama veya sesle oluşturulan SOS kayıtlarını `sos_logs` tablosuna yazar ve SheWay içindeki arkadaşlara/bağlı kişilere bildirim oluşturur. Acil servisi veya SMS'i otomatik aramaz.
+- `PUT /api/friend-status` ve `GET /api/friend-statuses`, süresi dolan güven çemberi durumlarını yalnızca kabul edilmiş arkadaşlara gösterir. `GET /api/notifications` ve `POST /api/notifications/read`, uygulama içi bildirimleri listeler ve okundu işaretler.
 - `GET /api/maps/places?latitude=...&longitude=...&radius=1200`, oturum açmış kullanıcı için hastane/klinik, karakol, eczane, cami ve işletme kayıtlarını bölgesel OpenStreetMap Overpass API'den getirir. Sorgu koordinatları SheWay sunucusu üzerinden servise iletilir; veritabanına yazılmaz. OSM kayıtlarının doğruluğu ve güncelliği garanti edilmez. İşletme saatleri doğrulanamıyorsa açık/kapalı durumu bilinmiyor gösterilir.
 - `GET /api/auth/me`, etkin oturumu doğrular; `POST /api/auth/logout` oturum çerezini siler.
 - `PUT /api/profile`, oturum açmış kullanıcının profilini ve isteğe bağlı kan grubu paylaşım tercihini günceller.
@@ -114,7 +127,16 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - `/api/emergency-contacts` kullanıcıya özel acil durum kişilerini ekler, listeler ve siler.
 - `POST /api/emergency/trigger`, şu an isteği kalıcı olarak kaydetmez; yalnızca yanıt oluşturur.
 
-Mesajlaşma ve acil durum tetikleme kayıtlarının kalıcı veritabanı bağlantısı sonraki geliştirme adımlarıdır.
+Mesajlaşma geçmişi uygulama içinde saklanır; kullanıcıların cihazına anlık push bildirimi gönderilmez.
+
+## Web sürümünün cihaz sınırları
+
+- Salla SOS, kullanıcı izin verip etkinleştirdikten sonra SheWay ekranı açıkken çalışabilir. Güç tuşu kombinasyonları ve kilitli ekran/arka plan tetiklemeleri web sayfasından alınamaz.
+- Hesap makinesi görünümü yalnızca SheWay sayfasının içinde açılır; ana ekran uygulama simgesini veya tarayıcı adres çubuğunu değiştirmez.
+- SMS yedeği cihazın mesaj uygulamasında taslak açar; kullanıcı mesajı kendisi gönderir. Projede Twilio bağlantısı yoktur ve web sayfası SMS'i otomatik gönderemez.
+- Siren, Web Audio ile tarayıcı açıkken ses ve ekran üzerinde görsel uyarı üretir. Sistem sesini en yükseğe ayarlayamaz ve gerçek kamera flaşını kontrol etmez.
+- Service Worker uygulama dosyalarını önbelleğe alır; son rota yalnızca açık tarayıcı oturumunda saklanır. OpenStreetMap'in [standart karo sunucusunda çevrimdışı kullanım yasaktır](https://operations.osmfoundation.org/policies/tiles/); bu nedenle karo indirme özelliği yoktur. Çevrimdışı harita için bu kullanıma izin veren sağlayıcı veya kendi karo sunucusu gerekir.
+- Canlı konum ve pil izleme, tarayıcı arka plana alındığında askıya alınabilir. Pil seviyesi isteğe bağlıdır ve bazı cihazlarda tarayıcı API'si bulunmaz. Paylaşılan bağlantı yalnızca alıcının erişebildiği HTTPS alan adında çalışır.
 
 ## Yayınlama notu
 
