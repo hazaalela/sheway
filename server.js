@@ -15,6 +15,23 @@ const app = express();
 dns.setDefaultResultOrder('ipv4first');
 const PORT = process.env.PORT || 3000;
 
+const localFrontendOrigins = process.env.NODE_ENV === 'production' ? [] : [
+  'http://localhost:5500',
+  'http://127.0.0.1:5500'
+];
+app.use((req, res, next) => {
+  const origin = req.get('Origin');
+  if (origin && localFrontendOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.vary('Origin');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
+
 app.use(express.json());
 
 const jwtSecret = process.env.JWT_SECRET;

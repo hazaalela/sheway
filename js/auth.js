@@ -22,15 +22,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function postJson(url, body) {
-        const response = await fetch(url, {
+        const response = await window.shewayApiFetch(url, {
             method: 'POST',
-            credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-            const error = new Error(result.error || 'İşlem tamamlanamadı.');
+            const isMissingApi = response.status === 404 && !result.error;
+            const error = new Error(result.error || (isMissingApi
+                ? 'Şifre yenileme servisi bulunamadı. Yerel kullanım için uygulamayı Node.js sunucusundan aç.'
+                : `İstek tamamlanamadı (HTTP ${response.status}).`));
             error.status = response.status;
             throw error;
         }
@@ -254,7 +256,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function initializeGoogleSignIn() {
         try {
-            const response = await fetch('/api/config', { credentials: 'same-origin' });
+            const response = await window.shewayApiFetch('/api/config');
             const config = await response.json();
             if (!config.googleClientId) return;
 

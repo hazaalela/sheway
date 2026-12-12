@@ -62,6 +62,8 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
    npm start
    ```
 
+   Geliştirme arayüzünü VS Code Live Server ile `http://127.0.0.1:5500` veya `http://localhost:5500` üzerinden açarsanız, API istekleri yerel Node.js sunucusunun `3000` portuna yönlendirilir. Bu iki yerel kaynağa geliştirme CORS izni tanımlıdır. GitHub Pages statik yayın yapar; parola sıfırlama ve diğer API işlemleri için ayrıca çalışan bir backend gerekir.
+
 6. API ve veritabanı bağlantısını kontrol edin:
 
    ```text

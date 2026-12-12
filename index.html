@@ -15,20 +15,23 @@
     <nav class="navbar container" aria-label="Ana Menü">
       <a href="index.html" class="brand-logo">SheWay</a>
 
-      <ul class="nav-links" id="navLinks">
-        <li><a href="#ana-sayfa">Ana Sayfa</a></li>
-        <li><a href="#nasil-calisir">Nasıl Çalışır?</a></li>
-        <li><a href="#harita-onizleme">Güvenli Rota</a></li>
-        <li><a href="#ozellikler">Özellikler</a></li>
-        <li><a href="#hakkimizda">Hakkımızda</a></li>
-      </ul>
+      <div class="mobile-nav-menu" id="mobileNavMenu">
+        <ul class="nav-links" id="navLinks">
+          <li><a href="#ana-sayfa">Ana Sayfa</a></li>
+          <li><a href="#nasil-calisir">Nasıl Çalışır?</a></li>
+          <li><a href="#harita-onizleme">Güvenli Rota</a></li>
+          <li><a href="#ozellikler">Özellikler</a></li>
+          <li><a href="#hakkimizda">Hakkımızda</a></li>
+        </ul>
 
-      <div class="nav-actions">
-        <a href="auth.html?mode=login" class="btn btn-secondary">Giriş Yap</a>
-        <a href="auth.html?mode=register" class="btn btn-primary">Ücretsiz Hesap Oluştur</a>
+        <div class="nav-actions">
+          <a href="auth.html?mode=login" class="btn btn-secondary">Giriş Yap</a>
+          <a href="auth.html?mode=register" class="btn btn-primary">Ücretsiz Hesap Oluştur</a>
+        </div>
       </div>
 
-      <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Menüyü Aç">☰</button>
+      <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Menüyü Aç"
+        aria-controls="mobileNavMenu" aria-expanded="false">☰</button>
     </nav>
   </header>
 

@@ -1,4 +1,28 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const navbar = document.querySelector('.navbar');
+  const mobileMenuButton = document.getElementById('mobileMenuBtn');
+  const mobileNavMenu = document.getElementById('mobileNavMenu');
+
+  function setMobileMenuOpen(isOpen) {
+    navbar.classList.toggle('is-menu-open', isOpen);
+    mobileMenuButton.setAttribute('aria-expanded', String(isOpen));
+    mobileMenuButton.setAttribute('aria-label', isOpen ? 'Menüyü Kapat' : 'Menüyü Aç');
+    mobileMenuButton.textContent = isOpen ? '×' : '☰';
+  }
+
+  mobileMenuButton.addEventListener('click', () => {
+    setMobileMenuOpen(mobileMenuButton.getAttribute('aria-expanded') !== 'true');
+  });
+  mobileNavMenu.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => setMobileMenuOpen(false));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') setMobileMenuOpen(false);
+  });
+  document.addEventListener('click', (event) => {
+    if (!navbar.contains(event.target)) setMobileMenuOpen(false);
+  });
+
   const filterButtons = document.querySelectorAll('#landingMapFilters .filter-pill');
   const mapPins = document.querySelectorAll('.map-pin');
 

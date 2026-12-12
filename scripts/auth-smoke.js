@@ -21,10 +21,11 @@ async function parse(response, expected, label) {
   return response.json().catch(() => ({}));
 }
 
-async function send(path, { method = 'GET', body, cookie, redirect } = {}) {
+async function send(path, { method = 'GET', body, cookie, redirect, origin } = {}) {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
+  if (origin) headers.Origin = origin;
   return fetch(`${apiBase}${path}`, {
     method,
     headers,
@@ -123,6 +124,18 @@ async function run() {
     assertStatus(anonymousDashboard, 302, 'Oturumsuz kullanıcının panosu');
     assert.match(anonymousDashboard.headers.get('location') || '', /auth\.html\?mode=login/);
 
+    const liveServerCors = await fetch(`${apiBase}/api/auth/password/forgot`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://127.0.0.1:5500',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type'
+      }
+    });
+    assert.equal(liveServerCors.status, 204, 'VS Code Live Server API ön kontrolü');
+    assert.equal(liveServerCors.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5500');
+    assert.equal(liveServerCors.headers.get('access-control-allow-credentials'), 'true');
+
     const duplicateResponse = await send('/api/auth/register', { method: 'POST', body: registration });
     assertStatus(duplicateResponse, 409, 'Tekrarlanan kullanıcı');
 
@@ -139,9 +152,11 @@ async function run() {
     assert.ok(storedUser.recordset[0].termsAcceptedAt, 'Koşul kabul zamanı saklanmalı.');
 
     const forgotResponse = await send('/api/auth/password/forgot', {
-      method: 'POST', body: { email }
+      method: 'POST', body: { email }, origin: 'http://127.0.0.1:5500'
     });
     const forgotResult = await parse(forgotResponse, 200, 'Şifre yenileme talebi');
+    assert.equal(forgotResponse.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5500');
+    assert.equal(forgotResponse.headers.get('access-control-allow-credentials'), 'true');
     const unknownForgot = await send('/api/auth/password/forgot', {
       method: 'POST', body: { email: `missing_${username}@example.invalid` }
     });

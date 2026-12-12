@@ -1,7 +1,7 @@
 document.addEventListener('DOMContentLoaded', async () => {
     let currentUser;
     try {
-        const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
+        const response = await window.shewayApiFetch('/api/auth/me');
         if (!response.ok) {
             window.location.replace('auth.html?mode=login');
             return;
@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     refreshProfileIdentity();
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
-        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        await window.shewayApiFetch('/api/auth/logout', { method: 'POST' });
         window.location.replace('auth.html?mode=login');
     });
 
@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     async function apiRequest(url, options = {}) {
-        const response = await fetch(url, { credentials: 'same-origin', ...options });
+        const response = await window.shewayApiFetch(url, options);
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || 'İstek tamamlanamadı.');
         return result;
@@ -935,9 +935,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             profileSavedMsg.className = 'feedback-box pending';
             profileSavedMsg.textContent = 'Kaydediliyor…';
             try {
-                const response = await fetch('/api/profile', {
+                const response = await window.shewayApiFetch('/api/profile', {
                     method: 'PUT',
-                    credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
