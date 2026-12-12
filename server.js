@@ -1,6 +1,7 @@
 require('dotenv').config();
 
 const express = require('express');
+const dns = require('node:dns');
 const path = require('path');
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
@@ -10,6 +11,8 @@ const { sql, getPool, checkDatabaseConnection } = require('./db');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('./mailer');
 
 const app = express();
+// Bu çalışma ortamında dış servislerin IPv6 rotası zaman aşımına uğrayabiliyor.
+dns.setDefaultResultOrder('ipv4first');
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
@@ -24,6 +27,8 @@ const googleClientId = process.env.GOOGLE_CLIENT_ID || '';
 const googleAuthClient = new OAuth2Client();
 const geocoderBaseUrl = process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org';
 const footRoutingBaseUrl = process.env.FOOT_ROUTING_BASE_URL || 'https://routing.openstreetmap.de/routed-foot';
+const overpassEuropeBaseUrl = process.env.OVERPASS_EUROPE_BASE_URL || 'https://ovp.dresel.systems/api';
+const overpassAsiaBaseUrl = process.env.OVERPASS_ASIA_BASE_URL || 'https://ovp.dresel.systems/api-as';
 const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -49,7 +54,71 @@ function createOnePerSecondQueue() {
 
 const geocodeQueue = createOnePerSecondQueue();
 const footRouteQueue = createOnePerSecondQueue();
+const overpassQueue = createOnePerSecondQueue();
 const geocodeCache = new Map();
+const placesCache = new Map();
+
+function categoryForOsmTags(tags) {
+  if (tags.amenity === 'hospital' || tags.amenity === 'clinic') return 'hospital';
+  if (tags.amenity === 'police') return 'police';
+  if (tags.amenity === 'pharmacy') return 'pharmacy';
+  if (tags.amenity === 'place_of_worship'
+      && (tags.religion === 'muslim' || tags['religion:en'] === 'muslim' || tags.building === 'mosque')) return 'mosque';
+  if (tags.shop || ['cafe', 'restaurant', 'fast_food', 'bank', 'fuel', 'library', 'post_office'].includes(tags.amenity)) return 'business';
+  return null;
+}
+
+async function findNearbyPlaces(latitude, longitude, radiusMeters) {
+  const cacheKey = `${latitude.toFixed(3)},${longitude.toFixed(3)},${radiusMeters}`;
+  const cached = placesCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.result;
+
+  return overpassQueue(async () => {
+    const secondCache = placesCache.get(cacheKey);
+    if (secondCache && secondCache.expiresAt > Date.now()) return secondCache.result;
+    const around = `around:${radiusMeters},${latitude},${longitude}`;
+    const query = `[out:json][timeout:20];(nwr(${around})[amenity~"^(hospital|clinic|police|pharmacy)$"];nwr(${around})[amenity=place_of_worship][religion=muslim];nwr(${around})[building=mosque];nwr(${around})[shop~"^(supermarket|convenience|bakery|hairdresser|clothes|books|kiosk|mall|department_store)$"];nwr(${around})[amenity~"^(cafe|restaurant|fast_food|bank|fuel|library|post_office)$"];);out center tags 150;`;
+    const overpassBaseUrl = longitude >= 29 ? overpassAsiaBaseUrl : overpassEuropeBaseUrl;
+    const endpoint = `${overpassBaseUrl.replace(/\/$/, '')}/interpreter`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'User-Agent': 'SheWay/1.0 (+https://github.com/hazaalela/sheway)'
+      },
+      body: new URLSearchParams({ data: query }),
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!response.ok) throw new Error('OpenStreetMap nokta servisi yanıt vermedi.');
+    const payload = await response.json();
+    if (!Array.isArray(payload.elements)) throw new Error('OpenStreetMap nokta verisi okunamadı.');
+
+    const places = payload.elements.flatMap((element) => {
+      const tags = element.tags || {};
+      const category = categoryForOsmTags(tags);
+      const lat = Number(element.lat ?? element.center?.lat);
+      const lon = Number(element.lon ?? element.center?.lon);
+      if (!category || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+      const address = [tags['addr:housenumber'], tags['addr:street'], tags['addr:city']].filter(Boolean).join(' ');
+      return [{
+        id: `${element.type}/${element.id}`,
+        category,
+        name: String(tags.name || tags.brand || tags.operator || '').slice(0, 160),
+        latitude: lat,
+        longitude: lon,
+        address: String(tags['addr:full'] || address).slice(0, 240),
+        phone: String(tags.phone || tags['contact:phone'] || '').slice(0, 60),
+        openingHours: String(tags.opening_hours || '').slice(0, 160),
+        openingStatus: category === 'business' && tags.opening_hours === '24/7' ? 'listed_24_7' : 'unknown'
+      }];
+    });
+    if (placesCache.size >= 100) placesCache.delete(placesCache.keys().next().value);
+    const result = { places, dataTimestamp: payload.osm3s?.timestamp_osm_base || null };
+    placesCache.set(cacheKey, { result, expiresAt: Date.now() + 5 * 60 * 1000 });
+    return result;
+  });
+}
 
 async function geocodeDestination(destination) {
   const cacheKey = destination.normalize('NFC').toLocaleLowerCase('tr-TR');
@@ -708,6 +777,30 @@ app.put('/api/profile', requireAuth, async (req, res) => {
     }
     console.error('Profil güncellemesi başarısız:', error.message);
     return res.status(500).json({ error: 'Profil güncellenemedi.' });
+  }
+});
+
+app.get('/api/maps/places', requireAuth, async (req, res) => {
+  const latitude = Number(req.query.latitude);
+  const longitude = Number(req.query.longitude);
+  const radiusMeters = Number(req.query.radius || 1800);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+      || !Number.isInteger(radiusMeters) || radiusMeters < 250 || radiusMeters > 3000) {
+    return res.status(400).json({ error: 'Geçerli konum ve 250–3000 metre arası arama yarıçapı girin.' });
+  }
+
+  try {
+    const result = await findNearbyPlaces(latitude, longitude, radiusMeters);
+    return res.json({
+      source: 'OpenStreetMap',
+      radiusMeters,
+      places: result.places,
+      dataTimestamp: result.dataTimestamp
+    });
+  } catch (error) {
+    console.error('Yakındaki harita noktaları yüklenemedi:', error.message);
+    return res.status(502).json({ error: 'Yakındaki yerler şu anda alınamıyor. Biraz sonra yeniden dene.' });
   }
 });
 

@@ -50,7 +50,26 @@ async function run() {
     });
     assert.equal(invalidLocationResponse.status, 400, 'Geçersiz koordinat reddedilmeli.');
 
-    console.log('Yetkili yürüyüş rotası, rota geometrisi ve koordinat doğrulaması başarılı.');
+    const unauthenticatedPlaces = await fetch(`${apiBase}/api/maps/places?latitude=41.0082&longitude=28.9784`);
+    assert.equal(unauthenticatedPlaces.status, 401, 'Yakındaki yerler oturum gerektirmeli.');
+    const invalidPlaces = await fetch(`${apiBase}/api/maps/places?latitude=91&longitude=28.9784`, {
+      headers: { Cookie: `sheway_token=${token}` }
+    });
+    assert.equal(invalidPlaces.status, 400, 'Geçersiz harita koordinatları reddedilmeli.');
+    const placesResponse = await fetch(`${apiBase}/api/maps/places?latitude=41.0082&longitude=28.9784&radius=1200`, {
+      headers: { Cookie: `sheway_token=${token}` }
+    });
+    assert.equal(placesResponse.status, 200, `Yakındaki yerler: HTTP ${placesResponse.status}`);
+    const placesData = await placesResponse.json();
+    assert.ok(Array.isArray(placesData.places));
+    assert.ok(placesData.places.length > 0, 'Sultanahmet çevresinde OpenStreetMap noktaları bulunmalı.');
+    assert.equal(placesData.radiusMeters, 1200);
+    assert.ok(placesData.dataTimestamp, 'Overpass veri zaman damgası dönmeli.');
+    assert.ok(placesData.places.every((place) =>
+      ['hospital', 'police', 'pharmacy', 'mosque', 'business'].includes(place.category)
+      && Number.isFinite(place.latitude) && Number.isFinite(place.longitude)));
+
+    console.log('Yürüyüş rotası ve gerçek OpenStreetMap nokta verisi; oturum, kategori ve koordinat doğrulamaları başarılı.');
   } finally {
     if (userCreated) {
       await pool.request().input('email', sql.NVarChar(254), email)

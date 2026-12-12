@@ -93,13 +93,12 @@
                         </div>
 
                         <div class="surface-card map-info-card">
-                            <span class="eyebrow">CANLI HARİTA</span>
-                            <h3>OpenStreetMap</h3>
-                            <p>Haritayı sürükleyebilir ve yakınlaştırabilirsin. Konumun yalnızca düğmeye bastığında
-                                istenir.</p>
+                            <span class="eyebrow">YAKINDAKİ NOKTALAR</span>
+                            <h3>Haritayı keşfet</h3>
+                            <p>Harita noktalarını görmek için konumunu paylaşmayı seç. Sonra kategorileri harita sekmesinden filtreleyebilirsin.</p>
+                            <div class="poi-summary" id="nearbyPlacesOverviewSummary" role="status" aria-live="polite">Yakındaki noktalar için Konumumu Bul’a bas.</div>
                             <div class="privacy-callout">
-                                Konumun SheWay sunucusuna kaydedilmez. Harita kutucukları gösterilen alan için
-                                OpenStreetMap’ten yüklenir. Güvenli nokta ve rota katmanları sonraki adımlarda eklenecek.
+                                Harita kutucukları ve yakındaki yerler OpenStreetMap’ten gelir. Yakın noktaları ararken koordinatların SheWay sunucusu üzerinden Overpass servisine iletilir; konum veritabanına kaydedilmez. Bu kayıtlar güvenlik garantisi değildir.
                             </div>
                         </div>
                     </div>
@@ -120,6 +119,23 @@
                     </div>
                     <p class="map-location-status" id="fullMapStatus" role="status" aria-live="polite">
                         Harita İstanbul’da açıldı. Gerçek konumun için Konumumu Bul’a bas.</p>
+                    <div class="surface-card places-panel">
+                        <div class="places-panel-heading"><div><span class="eyebrow">OPENSTREETMAP VERİSİ</span><h3>Yakındaki yerler</h3><small id="placesDataTimestamp"></small></div><span id="nearbyPlacesCount">Konum bekleniyor</span></div>
+                        <div class="place-category-filters" role="group" aria-label="Yer kategorileri">
+                            <button type="button" class="place-filter active" data-place-filter="all" aria-pressed="true">Tümü</button>
+                            <button type="button" class="place-filter" data-place-filter="hospital" aria-pressed="false">Hastaneler</button>
+                            <button type="button" class="place-filter" data-place-filter="police" aria-pressed="false">Karakollar</button>
+                            <button type="button" class="place-filter" data-place-filter="pharmacy" aria-pressed="false">Eczaneler</button>
+                            <button type="button" class="place-filter" data-place-filter="mosque" aria-pressed="false">Camiler</button>
+                            <button type="button" class="place-filter" data-place-filter="business" aria-pressed="false">İşletmeler</button>
+                        </div>
+                        <div class="place-results" id="nearbyPlacesList" aria-live="polite">Konumunu paylaştığında yakındaki kayıtlar burada listelenir.</div>
+                        <div class="place-detail" id="nearbyPlaceDetail" hidden>
+                            <div><span class="eyebrow" id="nearbyPlaceCategory"></span><h4 id="nearbyPlaceName"></h4></div>
+                            <p id="nearbyPlaceAddress"></p><p id="nearbyPlacePhone"></p><p id="nearbyPlaceHours"></p>
+                        </div>
+                        <p class="places-attribution">Veri <a href="https://www.openstreetmap.org/copyright">OpenStreetMap katkıda bulunanlarından</a> gelir. Kayıtlar eksik veya güncelliğini yitirmiş olabilir. Açık/kapalı bilgisi doğrulanamıyorsa bilinmiyor olarak kalır.</p>
+                    </div>
                 </section>
 
                 <!-- 3. GÜVENLİ ROTA & KARŞILAŞTIRMA -->

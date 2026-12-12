@@ -134,6 +134,110 @@ document.addEventListener('DOMContentLoaded', async () => {
     const maps = [];
     const currentPositionMarkers = [];
     const accuracyCircles = [];
+    const placeLabels = {
+        hospital: 'Hastane / klinik', police: 'Karakol', pharmacy: 'Eczane',
+        mosque: 'Cami', business: 'İşletme'
+    };
+    const placeLayers = [];
+    let nearbyPlaces = [];
+    let activePlaceFilter = 'all';
+    let nearbyRadiusMeters = 1200;
+
+    function selectPlace(place) {
+        const detail = document.getElementById('nearbyPlaceDetail');
+        detail.hidden = false;
+        document.getElementById('nearbyPlaceCategory').textContent = placeLabels[place.category] || 'Yer';
+        document.getElementById('nearbyPlaceName').textContent = place.name || placeLabels[place.category] || 'İsimsiz yer';
+        document.getElementById('nearbyPlaceAddress').textContent = place.address || 'Adres bilgisi OpenStreetMap kaydında yok.';
+        document.getElementById('nearbyPlacePhone').textContent = place.phone ? `Telefon: ${place.phone}` : 'Telefon bilgisi yok.';
+        document.getElementById('nearbyPlaceHours').textContent = place.category !== 'business'
+            ? ''
+            : place.openingStatus === 'listed_24_7'
+                ? 'Açılış saati: OpenStreetMap kaydında 24/7 (doğrulanmamış topluluk verisi).'
+                : place.openingHours
+                    ? `Açılış saati kaydı: ${place.openingHours}. Canlı açık/kapalı durumu doğrulanmıyor.`
+                    : 'Açık/kapalı durumu bilinmiyor; saat bilgisi kaydı yok.';
+    }
+
+    function renderNearbyPlaces() {
+        const visiblePlaces = nearbyPlaces.filter((place) => activePlaceFilter === 'all' || place.category === activePlaceFilter);
+        placeLayers.forEach((layer) => layer.clearLayers());
+        maps.forEach((map, mapIndex) => {
+            visiblePlaces.forEach((place) => {
+                const point = [place.latitude, place.longitude];
+                const marker = window.L.circleMarker(point, {
+                    radius: place.category === 'hospital' || place.category === 'police' ? 8 : 6,
+                    color: '#fff', weight: 2,
+                    fillColor: ({ hospital: '#b65c56', police: '#315c8c', pharmacy: '#65845f', mosque: '#9a7a4f', business: '#77736a' })[place.category],
+                    fillOpacity: 0.95
+                });
+                marker.bindPopup(place.name || placeLabels[place.category] || 'İsimsiz yer');
+                marker.on('click', () => selectPlace(place));
+                marker.addTo(placeLayers[mapIndex]);
+            });
+        });
+
+        const count = document.getElementById('nearbyPlacesCount');
+        if (count) count.textContent = `${visiblePlaces.length} yer • ${(nearbyRadiusMeters / 1000).toLocaleString('tr-TR')} km içinde`;
+        const list = document.getElementById('nearbyPlacesList');
+        if (list) {
+            list.replaceChildren();
+            if (!visiblePlaces.length) {
+                list.textContent = nearbyPlaces.length ? 'Bu kategoride yakında kayıt bulunamadı.' : 'Bu çevrede OpenStreetMap kaydı bulunamadı.';
+            } else {
+                visiblePlaces.slice(0, 60).forEach((place) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'place-result';
+                    const title = document.createElement('strong');
+                    title.textContent = place.name || placeLabels[place.category] || 'İsimsiz yer';
+                    const meta = document.createElement('span');
+                    meta.textContent = `${placeLabels[place.category] || 'Yer'} • ${place.address || 'Adres bilgisi yok'}`;
+                    button.append(title, meta);
+                    button.addEventListener('click', () => {
+                        selectPlace(place);
+                        maps[1]?.setView([place.latitude, place.longitude], 17);
+                        document.getElementById('nearbyPlaceDetail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    });
+                    list.appendChild(button);
+                });
+                if (visiblePlaces.length > 60) {
+                    const remaining = document.createElement('p');
+                    remaining.textContent = `Haritada ${visiblePlaces.length} kayıt var; listede ilk 60’ı gösteriliyor.`;
+                    list.appendChild(remaining);
+                }
+            }
+        }
+        const overview = document.getElementById('nearbyPlacesOverviewSummary');
+        if (overview) overview.textContent = nearbyPlaces.length
+            ? `${nearbyPlaces.length} OpenStreetMap kaydı bulundu. Kategorileri Harita sekmesinde filtrele.`
+            : 'Bu çevrede gösterilecek OpenStreetMap kaydı bulunamadı.';
+    }
+
+    async function loadNearbyPlaces(point) {
+        const overview = document.getElementById('nearbyPlacesOverviewSummary');
+        const list = document.getElementById('nearbyPlacesList');
+        const count = document.getElementById('nearbyPlacesCount');
+        const updatedAt = document.getElementById('placesDataTimestamp');
+        if (updatedAt) updatedAt.textContent = '';
+        if (overview) overview.textContent = 'Yakındaki OpenStreetMap kayıtları aranıyor…';
+        if (count) count.textContent = 'Yükleniyor…';
+        if (list) list.textContent = 'Yakındaki noktalar aranıyor…';
+        try {
+            const query = new URLSearchParams({ latitude: String(point[0]), longitude: String(point[1]), radius: String(nearbyRadiusMeters) });
+            const result = await apiRequest(`/api/maps/places?${query}`);
+            nearbyPlaces = result.places;
+            nearbyRadiusMeters = result.radiusMeters;
+            if (updatedAt) updatedAt.textContent = result.dataTimestamp
+                ? `OSM veri anı: ${new Date(result.dataTimestamp).toLocaleString('tr-TR')}`
+                : 'OSM veri güncelleme zamanı sağlanmadı.';
+            renderNearbyPlaces();
+        } catch (error) {
+            if (overview) overview.textContent = error.message;
+            if (count) count.textContent = 'Veri alınamadı';
+            if (list) list.textContent = error.message;
+        }
+    }
 
     function setMapStatus(message) {
         mapStatusElements.forEach((element) => { element.textContent = message; });
@@ -151,6 +255,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             attribution: `&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap katkıda bulunanlar</a>${routeAttribution}`
         }).addTo(map);
         maps.push(map);
+        placeLayers.push(window.L.layerGroup().addTo(map));
         currentPositionMarkers.push(null);
         accuracyCircles.push(null);
     });
@@ -158,6 +263,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!maps.length) {
         setMapStatus('Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');
     }
+
+    document.querySelectorAll('[data-place-filter]').forEach((button) => {
+        button.addEventListener('click', () => {
+            activePlaceFilter = button.dataset.placeFilter;
+            document.querySelectorAll('[data-place-filter]').forEach((item) => {
+                const active = item.dataset.placeFilter === activePlaceFilter;
+                item.classList.toggle('active', active);
+                item.setAttribute('aria-pressed', String(active));
+            });
+            renderNearbyPlaces();
+        });
+    });
 
     function showCurrentPosition(point, accuracy, focusAllMaps = true) {
         maps.forEach((map, index) => {
@@ -174,6 +291,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         const locationLabel = document.getElementById('currentLocationLabel');
         if (locationLabel) locationLabel.textContent = 'Konum: cihaz konumu';
+        loadNearbyPlaces(point);
     }
 
     document.querySelectorAll('[data-locate-me]').forEach((button) => {

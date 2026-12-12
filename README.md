@@ -10,7 +10,7 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - SQL bağlantısı: `mssql` ve Windows tümleşik kimlik doğrulaması için `msnodesqlv8`
 - E-posta: Nodemailer ile SMTP; yerel geliştirmede konsol taşıması
 - Google girişi: Google Identity Services ve sunucuda ID token doğrulaması
-- Harita ve yürüyüş rotası: Leaflet, OpenStreetMap, Nominatim ve FOSSGIS yaya yönlendirme servisi
+- Harita, yakındaki yerler ve yürüyüş rotası: Leaflet, OpenStreetMap, bölgesel Overpass aynaları, Nominatim ve FOSSGIS yaya yönlendirme servisi
 
 ## Gereksinimler
 
@@ -54,7 +54,7 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 
    Google girişini etkinleştirmek için Google Cloud Console'dan bir Web OAuth Client ID oluşturun, `.env` dosyasındaki `GOOGLE_CLIENT_ID` değerini doldurun ve `http://localhost:3000` adresini yetkili JavaScript kaynağı olarak ekleyin. Client ID herkese açık olabilir; SMTP parolası ve JWT anahtarı gizli tutulmalıdır.
 
-   Harita servisleri `.env.example` içindeki `NOMINATIM_BASE_URL` ve `FOOT_ROUTING_BASE_URL` değerlerini varsayılan olarak kullanır. Varış yeri araması yalnızca kullanıcı rota istediğinde yapılır ve servis yoğunluğunu korumak için istekler sıraya alınır.
+   Harita servisleri `.env.example` içindeki `NOMINATIM_BASE_URL`, `FOOT_ROUTING_BASE_URL`, `OVERPASS_EUROPE_BASE_URL` ve `OVERPASS_ASIA_BASE_URL` değerlerini varsayılan olarak kullanır. Varış yeri araması ve yakındaki yer sorgusu kullanıcı bu özellikleri başlattığında yapılır; çağrılar sıraya alınır ve yer sonuçları kısa süreli önbellekte tutulur. Bölgesel aynalar verilerini günde bir kez günceller; bu nedenle noktalar anlık güncelleme garantisi vermez.
 
 5. Sunucuyu başlatın:
 
@@ -103,6 +103,7 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - `POST /api/auth/password/forgot` ve `/api/auth/password/reset`, süreli ve tek kullanımlık şifre yenileme bağlantısını yönetir.
 - `POST /api/auth/google`, Google ID token'ını sunucuda doğrular.
 - `POST /api/maps/route`, kullanıcının açıkça istediği varış yeri ve cihaz konumuyla yaya rotası hesaplar. Rota hesaplamasında koordinat ve varış yeri ilgili OpenStreetMap tabanlı servislere gönderilir; rotanın güvenli olduğunu garanti etmez.
+- `GET /api/maps/places?latitude=...&longitude=...&radius=1200`, oturum açmış kullanıcı için hastane/klinik, karakol, eczane, cami ve işletme kayıtlarını bölgesel OpenStreetMap Overpass API'den getirir. Sorgu koordinatları SheWay sunucusu üzerinden servise iletilir; veritabanına yazılmaz. OSM kayıtlarının doğruluğu ve güncelliği garanti edilmez. İşletme saatleri doğrulanamıyorsa açık/kapalı durumu bilinmiyor gösterilir.
 - `GET /api/auth/me`, etkin oturumu doğrular; `POST /api/auth/logout` oturum çerezini siler.
 - `PUT /api/profile`, oturum açmış kullanıcının profilini ve isteğe bağlı kan grubu paylaşım tercihini günceller.
 - `GET /dashboard.html`, geçerli oturum gerektirir.

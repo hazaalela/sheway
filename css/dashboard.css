@@ -603,6 +603,28 @@
 .settings-actions { justify-content: flex-start; }
 .settings-footnote { margin: -0.6rem 0 0; font-size: 0.82rem; }
 
+.places-panel { margin-top: 1rem; }
+.places-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.places-panel-heading h3 { margin: 0.3rem 0 0; }
+.places-panel-heading > span { color: var(--text-secondary); font-size: 0.85rem; }
+.place-category-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.place-filter { border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--text-secondary); border-radius: 999px; padding: 0.5rem 0.85rem; cursor: pointer; }
+.place-filter:hover, .place-filter.active { border-color: var(--accent-champagne); background: var(--bg-primary); color: var(--text-primary); }
+.place-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.place-result { display: grid; gap: 0.25rem; min-width: 0; text-align: left; padding: 0.8rem; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); cursor: pointer; }
+.place-result:hover, .place-result:focus-visible { border-color: var(--accent-champagne); }
+.place-result span { overflow: hidden; color: var(--text-secondary); font-size: 0.82rem; text-overflow: ellipsis; white-space: nowrap; }
+.place-detail { display: grid; gap: 0.25rem; margin-top: 1rem; padding: 1rem; border-left: 3px solid var(--accent-champagne); background: var(--bg-secondary); }
+.place-detail h4, .place-detail p { margin: 0.2rem 0; }
+.place-detail p { color: var(--text-secondary); font-size: 0.88rem; }
+.places-attribution { margin: 1rem 0 0; color: var(--text-secondary); font-size: 0.78rem; line-height: 1.5; }
+.poi-summary { padding: 0.75rem 0; color: var(--text-secondary); font-size: 0.9rem; }
+
+@media (max-width: 560px) {
+    .place-results { grid-template-columns: 1fr; }
+    .places-panel-heading { align-items: flex-start; flex-direction: column; }
+}
+
 @media (max-width: 760px) {
     .profile-layout { grid-template-columns: 1fr; }
     .profile-fields { grid-template-columns: 1fr; }
