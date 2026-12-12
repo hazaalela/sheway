@@ -1421,6 +1421,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const endFakeCallBtn = document.getElementById('endFakeCallBtn');
     let callTimerInterval = null;
     let callDelayTimeout = null;
+    let callCountdownInterval = null;
     const callUserAgent = `${navigator.userAgent} ${navigator.platform || ''}`;
     const callPlatform = /iPhone|iPad|iPod/i.test(callUserAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
         ? 'ios' : /Android/i.test(callUserAgent) ? 'android' : 'web';
@@ -1433,30 +1434,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     function closeCallScreens() {
         clearTimeout(callDelayTimeout);
         clearInterval(callTimerInterval);
+        clearInterval(callCountdownInterval);
         incomingCallBox.style.display = 'none';
         activeCallBox.style.display = 'none';
         startFakeCallBtn.disabled = false;
+        document.getElementById('fakeCallFeedback').textContent = '';
     }
 
     if (startFakeCallBtn) {
         const fakeCallerInput = document.getElementById('fakeCallerName');
         const fakeCallerPreview = document.getElementById('fakeCallerPreview');
+        const fakeCallFeedback = document.getElementById('fakeCallFeedback');
         fakeCallerInput.addEventListener('input', () => {
             fakeCallerPreview.textContent = fakeCallerInput.value.trim() || 'Anne';
         });
         startFakeCallBtn.addEventListener('click', () => {
             const callerName = fakeCallerInput.value.trim() || 'Anne';
-            const delaySec = 5;
+            const delaySec = 3;
             clearTimeout(callDelayTimeout);
             clearInterval(callTimerInterval);
+            clearInterval(callCountdownInterval);
             startFakeCallBtn.disabled = true;
+            let remaining = delaySec;
+            fakeCallFeedback.textContent = `Sahte arama hazırlanıyor… ${remaining}`;
             document.getElementById('incomingCallerDisplay').textContent = callerName;
             document.getElementById('activeCallerDisplay').textContent = callerName;
 
             callDelayTimeout = setTimeout(() => {
+                clearInterval(callCountdownInterval);
+                fakeCallFeedback.textContent = '';
                 incomingCallBox.style.display = 'flex';
                 activeCallBox.style.display = 'none';
             }, delaySec * 1000);
+            callCountdownInterval = setInterval(() => {
+                remaining -= 1;
+                if (remaining > 0) fakeCallFeedback.textContent = `Sahte arama hazırlanıyor… ${remaining}`;
+            }, 1000);
         });
     }
 
