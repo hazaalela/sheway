@@ -1649,6 +1649,20 @@ app.post('/api/emergency-contacts', requireAuth, async (req, res) => {
 
   try {
     const pool = await getPool();
+    const existing = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .input('priorityOrder', sql.TinyInt, priorityOrder)
+      .query(`
+        SELECT COUNT(*) AS contactCount,
+               SUM(CASE WHEN priority_order = @priorityOrder THEN 1 ELSE 0 END) AS priorityTaken
+        FROM dbo.emergency_contacts WHERE owner_user_id = @userId
+      `);
+    if (Number(existing.recordset[0].contactCount) >= 3) {
+      return res.status(409).json({ error: 'En fazla üç acil durum kişisi kaydedebilirsin.' });
+    }
+    if (Number(existing.recordset[0].priorityTaken) > 0) {
+      return res.status(409).json({ error: 'Bu arama sırası dolu. Listeden farklı bir öncelik seç.' });
+    }
     const result = await pool.request()
       .input('userId', sql.Int, req.userId)
       .input('contactName', sql.NVarChar(120), contactName)

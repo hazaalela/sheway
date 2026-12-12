@@ -86,6 +86,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     const notificationsPanel = document.getElementById('notificationsPanel');
     const notificationsList = document.getElementById('notificationsList');
     const notificationBadge = document.getElementById('notificationBadge');
+    function positionNotificationsPanel() {
+        const buttonRect = notificationsBtn.getBoundingClientRect();
+        const estimatedHeight = Math.min(notificationsPanel.scrollHeight || 260, window.innerHeight * 0.65);
+        const below = buttonRect.bottom + 8;
+        const top = below + estimatedHeight <= window.innerHeight - 12
+            ? below : Math.max(12, buttonRect.top - estimatedHeight - 8);
+        notificationsPanel.style.top = `${top}px`;
+        notificationsPanel.style.right = `${Math.max(12, window.innerWidth - buttonRect.right)}px`;
+    }
     async function loadNotifications() {
         if (!(preferences.notifications ?? true)) {
             notificationBadge.hidden = true;
@@ -119,7 +128,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isOpen = notificationsPanel.hidden;
         notificationsPanel.hidden = !isOpen;
         notificationsBtn.setAttribute('aria-expanded', String(isOpen));
-        if (isOpen) await loadNotifications();
+        if (isOpen) {
+            positionNotificationsPanel();
+            await loadNotifications();
+            positionNotificationsPanel();
+        }
+    });
+    document.addEventListener('pointerdown', (event) => {
+        if (!notificationsPanel.hidden && !notificationsPanel.contains(event.target)
+            && !notificationsBtn.contains(event.target)) {
+            notificationsPanel.hidden = true;
+            notificationsBtn.setAttribute('aria-expanded', 'false');
+        }
+    });
+    window.addEventListener('resize', () => {
+        if (!notificationsPanel.hidden) positionNotificationsPanel();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !notificationsPanel.hidden) {
+            notificationsPanel.hidden = true;
+            notificationsBtn.setAttribute('aria-expanded', 'false');
+        }
     });
     document.getElementById('markNotificationsReadBtn').addEventListener('click', async () => {
         try {
@@ -1410,9 +1439,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (startFakeCallBtn) {
+        const fakeCallerInput = document.getElementById('fakeCallerName');
+        const fakeCallerPreview = document.getElementById('fakeCallerPreview');
+        fakeCallerInput.addEventListener('input', () => {
+            fakeCallerPreview.textContent = fakeCallerInput.value.trim() || 'Anne';
+        });
         startFakeCallBtn.addEventListener('click', () => {
-            const callerName = document.getElementById('fakeCallerName').value.trim() || 'Anne';
-            const delaySec = parseInt(document.getElementById('fakeCallDelay').value, 10) || 0;
+            const callerName = fakeCallerInput.value.trim() || 'Anne';
+            const delaySec = 5;
             clearTimeout(callDelayTimeout);
             clearInterval(callTimerInterval);
             startFakeCallBtn.disabled = true;
@@ -1463,43 +1497,76 @@ document.addEventListener('DOMContentLoaded', async () => {
             sessionStorage.setItem(`sheway.emergencyContacts.${currentUser.userId}`, JSON.stringify(
                 result.contacts.map(({ contactName, phone, priorityOrder }) => ({ contactName, phone, priorityOrder }))
             ));
+            const summary = document.getElementById('emergencyContactsSummary');
+            const saveButton = document.getElementById('saveEmergencyContactBtn');
+            const prioritySelect = document.getElementById('emPrio');
+            const usedPriorities = new Set(result.contacts.map((contact) => Number(contact.priorityOrder)));
+            if (summary) summary.textContent = `${result.contacts.length} / 3 kişi kayıtlı · Öncelik sırası arama ve SMS yedeğinde kullanılır.`;
+            Array.from(prioritySelect.options).forEach((option) => {
+                option.disabled = usedPriorities.has(Number(option.value));
+            });
+            const nextPriority = [1, 2, 3].find((priority) => !usedPriorities.has(priority));
+            if (nextPriority) prioritySelect.value = String(nextPriority);
+            saveButton.disabled = !nextPriority;
+            saveButton.textContent = nextPriority ? 'Kişiyi kaydet' : 'Kişi listesi dolu';
             emergencyList.replaceChildren();
             if (!result.contacts.length) {
-                emergencyList.textContent = 'Henüz acil durum kişisi eklenmemiş.';
+                const empty = document.createElement('div');
+                empty.className = 'contacts-empty-state';
+                empty.textContent = 'Henüz kişi eklemedin. İlk sıraya en hızlı ulaşabileceğin kişiyi yaz.';
+                emergencyList.appendChild(empty);
                 return;
             }
             result.contacts.forEach((contact) => {
-                const card = document.createElement('div');
-                card.className = 'surface-card';
-                card.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.75rem;';
+                const card = document.createElement('article');
+                card.className = 'emergency-contact-card';
                 const info = document.createElement('div');
+                info.className = 'emergency-contact-info';
+                const heading = document.createElement('div');
+                heading.className = 'emergency-contact-heading';
                 const name = document.createElement('strong');
                 name.textContent = contact.contactName;
                 const priority = document.createElement('span');
-                priority.className = 'status-tag tag-open';
-                priority.textContent = `${contact.priorityOrder}. Öncelik`;
-                const details = document.createElement('div');
-                details.style.cssText = 'font-size:0.84rem;color:var(--text-secondary);';
-                details.textContent = `${contact.relationship || 'Yakın'} • ${contact.phone}`;
-                info.append(name, document.createTextNode(' '), priority, details);
+                priority.className = `emergency-priority priority-${contact.priorityOrder}`;
+                priority.textContent = `${contact.priorityOrder}. sıra`;
+                heading.append(name, priority);
+                const details = document.createElement('p');
+                details.className = 'emergency-contact-details';
+                details.textContent = `${contact.relationship || 'Yakın'} · ${contact.phone}`;
+                info.append(heading, details);
+                const actions = document.createElement('div');
+                actions.className = 'emergency-contact-actions';
+                const callButton = document.createElement('a');
+                callButton.className = 'btn btn-secondary';
+                callButton.href = `tel:${contact.phone.replace(/[^\d+]/g, '')}`;
+                callButton.textContent = 'Ara';
+                callButton.setAttribute('aria-label', `${contact.contactName} kişisini ara`);
                 const removeButton = document.createElement('button');
                 removeButton.type = 'button';
                 removeButton.className = 'btn btn-secondary';
                 removeButton.textContent = 'Sil';
+                removeButton.setAttribute('aria-label', `${contact.contactName} kişisini sil`);
                 removeButton.addEventListener('click', async () => {
+                    removeButton.disabled = true;
                     try {
                         await apiRequest(`/api/emergency-contacts/${contact.contactId}`, { method: 'DELETE' });
                         await loadEmergencyContacts();
                     } catch (error) {
+                        removeButton.disabled = false;
                         emergencyFeedback.className = 'feedback-box error';
                         emergencyFeedback.textContent = error.message;
                     }
                 });
-                card.append(info, removeButton);
+                actions.append(callButton, removeButton);
+                card.append(info, actions);
                 emergencyList.appendChild(card);
             });
         } catch (error) {
-            emergencyList.textContent = error.message;
+            emergencyList.replaceChildren();
+            const message = document.createElement('div');
+            message.className = 'contacts-empty-state';
+            message.textContent = error.message;
+            emergencyList.appendChild(message);
         }
     }
 
@@ -1523,7 +1590,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
                 addEmergencyForm.reset();
                 emergencyFeedback.className = 'feedback-box success';
-                emergencyFeedback.textContent = 'Acil durum kişisi kaydedildi.';
+                emergencyFeedback.textContent = 'Kişi güven çemberine eklendi.';
                 await loadEmergencyContacts();
             } catch (error) {
                 emergencyFeedback.className = 'feedback-box error';

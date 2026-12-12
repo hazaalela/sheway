@@ -63,7 +63,7 @@
                 <div class="topbar-right">
                     <button type="button" class="btn btn-secondary" id="themeToggleBtn" aria-pressed="false">Gece görünümü</button>
                     <button type="button" class="btn btn-secondary quick-route-btn" data-view="route">Canlı rota</button>
-                    <button type="button" class="icon-btn" id="notificationsBtn" aria-controls="notificationsPanel" aria-expanded="false">Bildirimler <span class="nav-badge" id="notificationBadge" hidden></span></button>
+                    <button type="button" class="icon-btn" id="notificationsBtn" data-notification-toggle aria-controls="notificationsPanel" aria-expanded="false">Bildirimler <span class="nav-badge" id="notificationBadge" hidden></span></button>
                     <button type="button" class="btn btn-danger" style="padding:0.45rem 0.9rem;font-size:0.82rem;"
                         data-view="emergency">YARDIM ET</button>
                     <div class="notifications-panel" id="notificationsPanel" hidden>
@@ -332,47 +332,60 @@
                         </div>
                     </div>
 
-                    <div class="grid-2">
-                        <div class="surface-card">
-                            <h3>Acil Durum Kişisi Ekle</h3>
-                            <form id="addEmergencyForm" style="margin-top:0.85rem;">
+                    <div class="contacts-layout">
+                        <section class="surface-card contact-form-card" aria-labelledby="addEmergencyTitle">
+                            <div class="contact-card-heading">
+                                <span class="eyebrow">GÜVEN ÇEMBERİ</span>
+                                <h2 id="addEmergencyTitle">Acil durumda aranacak kişi</h2>
+                                <p>Öncelik sırasına göre en fazla üç kişiyi kaydet. İlk sıradaki kişi SMS yedeğinde seçilir.</p>
+                            </div>
+                            <form id="addEmergencyForm" class="emergency-contact-form">
                                 <div class="field-group">
-                                    <label class="field-label">Ad Soyad</label>
-                                    <input type="text" id="emName" class="input-field" required />
+                                    <label class="field-label" for="emName">Ad soyad</label>
+                                    <input type="text" id="emName" class="input-field" maxlength="120" autocomplete="name" placeholder="Örn. Ayşe Yılmaz" required />
                                 </div>
                                 <div class="field-group">
-                                    <label class="field-label">Telefon Numarası</label>
-                                    <input type="tel" id="emPhone" class="input-field" required />
+                                    <label class="field-label" for="emPhone">Telefon numarası</label>
+                                    <input type="tel" id="emPhone" class="input-field" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="+90 5xx xxx xx xx" required />
+                                    <small>Ülke koduyla girmen önerilir.</small>
                                 </div>
                                 <div class="field-group">
-                                    <label class="field-label">Yakınlık</label>
-                                    <input type="text" id="emRel" class="input-field"
-                                        placeholder="Anne / Aile / Yakın" />
-                                </div>
-                                <div class="field-group">
-                                    <label class="field-label">Acil Durum Önceliği</label>
-                                    <select id="emPrio" class="select-field">
-                                        <option value="1">1. Öncelik</option>
-                                        <option value="2">2. Öncelik</option>
-                                        <option value="3">3. Öncelik</option>
+                                    <label class="field-label" for="emRel">Yakınlık <span>(isteğe bağlı)</span></label>
+                                    <select id="emRel" class="select-field">
+                                        <option value="">Seç</option>
+                                        <option value="Aile">Aile</option>
+                                        <option value="Arkadaş">Arkadaş</option>
+                                        <option value="Partner">Partner</option>
+                                        <option value="Diğer">Diğer</option>
                                     </select>
                                 </div>
-                                <button type="submit" class="btn btn-primary" style="width:100%;">Acil Kişi
-                                    Kaydet</button>
+                                <div class="field-group">
+                                    <label class="field-label" for="emPrio">Arama sırası</label>
+                                    <select id="emPrio" class="select-field" required>
+                                        <option value="1">1 · İlk aranacak</option>
+                                        <option value="2">2 · Yedek kişi</option>
+                                        <option value="3">3 · Sonraki kişi</option>
+                                    </select>
+                                </div>
+                                <div class="contact-form-footer">
+                                    <span>Bilgiler hesabında saklanır ve başkalarına açık değildir.</span>
+                                    <button type="submit" class="btn btn-primary" id="saveEmergencyContactBtn">Kişiyi kaydet</button>
+                                </div>
                             </form>
-                        </div>
-
-                        <div class="surface-card">
-                            <h3>Kayıtlı Acil Durum Kişilerim</h3>
-                            <div id="emergencyContactsList" style="margin-top:0.85rem;">
-                                <div id="emergencyContactsMessage" aria-live="polite">Yükleniyor…</div>
-                            </div>
                             <div id="emergencyContactsFeedback" class="feedback-box" role="status" aria-live="polite"></div>
-                            <div class="privacy-callout">
-                                Acil durum kişileri arkadaşlık listesinden bağımsızdır; her kişi için iletişim
-                                bilgilerini ayrıca kaydet.
+                        </section>
+
+                        <section class="surface-card contacts-list-card" aria-labelledby="savedEmergencyTitle">
+                            <div class="contact-card-heading">
+                                <span class="eyebrow">ÖNCELİK SIRASI</span>
+                                <h2 id="savedEmergencyTitle">Kayıtlı kişiler</h2>
+                                <p id="emergencyContactsSummary">Kişiler yalnızca senin hesabında görünür.</p>
                             </div>
-                        </div>
+                            <div id="emergencyContactsList" class="emergency-contacts-list" aria-live="polite">
+                                <div class="contacts-empty-state">Kişiler yükleniyor…</div>
+                            </div>
+                            <div class="privacy-callout">SMS yedeği mesaj taslağını açar; gönderme işlemini telefonunda sen onaylarsın.</div>
+                        </section>
                     </div>
                 </section>
 
@@ -477,47 +490,24 @@
                 <section class="view-section" id="view-fakecall">
                     <div class="view-header">
                         <div>
-                            <h1>Sahte Arama Ayarları</h1>
-                            <p>Gelen arama ekranını özelleştir ve simüle edilmiş arama başlat.</p>
+                            <h1>Sahte Arama</h1>
+                            <p>Acil anda ayrıntı girmeden tek dokunuşla gelen arama simülasyonu başlat.</p>
                         </div>
                     </div>
 
-                    <div class="grid-2">
-                        <div class="surface-card">
-                            <div class="field-group">
-                                <label class="field-label">Arayan Adı</label>
-                                <input type="text" id="fakeCallerName" class="input-field" value="Anne" />
-                            </div>
-                            <div class="field-group">
-                                <label class="field-label">Arayan Fotoğrafı</label>
-                                <input type="text" class="input-field" placeholder="Profil görseli / kişi adı" />
-                            </div>
-                            <div class="field-group">
-                                <label class="field-label">Gelen Arama Gecikmesi (Saniye)</label>
-                                <select id="fakeCallDelay" class="select-field">
-                                    <option value="0">Hemen (0 sn)</option>
-                                    <option value="5">5 saniye</option>
-                                    <option value="15">15 saniye</option>
-                                    <option value="30">30 saniye</option>
-                                </select>
-                            </div>
-                            <div class="field-group">
-                                <label class="field-label">Sahte Arama Süresi</label>
-                                <select class="select-field">
-                                    <option>1 dakika</option>
-                                    <option>2 dakika</option>
-                                    <option>5 dakika</option>
-                                </select>
-                            </div>
-                            <button type="button" class="btn btn-primary" style="width:100%;"
-                                id="startFakeCallBtn">Sahte Arama Başlat</button>
-
-                            <div class="privacy-callout">
-                                Bu özellik simüle edilmiş bir arama ekranıdır; gerçek telefon araması değildir ve sesli
-                                anons içermez.
-                            </div>
+                    <div class="fake-call-layout">
+                        <div class="surface-card fake-call-launch-card">
+                            <span class="eyebrow">HIZLI BAŞLAT</span>
+                            <h2>Bir telefon görüşmesi başlatıyormuş gibi görün</h2>
+                            <p>Varsayılan arayan adı <strong id="fakeCallerPreview">Anne</strong>. Dilersen önceden değiştirebilirsin.</p>
+                            <details class="fake-call-customize">
+                                <summary>Arayan adını değiştir</summary>
+                                <label class="field-label" for="fakeCallerName">Ekranda görünecek ad</label>
+                                <input type="text" id="fakeCallerName" class="input-field" value="Anne" maxlength="40" autocomplete="off" />
+                            </details>
+                            <button type="button" class="btn btn-primary fake-call-start-btn" id="startFakeCallBtn">Sahte aramayı başlat</button>
+                            <p class="fake-call-hint">Gelen ekran birkaç saniye içinde açılır. Gerçek arama yapılmaz.</p>
                         </div>
-
                         <div>
                                 <div class="fake-call-phone-card" id="incomingCallBox" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="incomingCallerDisplay">
                                 <span class="eyebrow">GELEN ARAMA</span>
