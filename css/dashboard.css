@@ -240,6 +240,7 @@ html[data-theme="dark"] .icon-btn {
 .notifications-panel > div:first-child button { border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
 .notification-item { padding: .65rem 0; border-top: 1px solid var(--border-soft); font-size: .85rem; }
 .notification-item time { display: block; color: var(--text-secondary); font-size: .75rem; margin-top: .2rem; }
+.notification-item a { color: var(--text-primary); text-decoration: underline; }
 
 .icon-btn {
     position: relative;
@@ -715,7 +716,11 @@ html[data-theme="dark"] .icon-btn {
 .contact-form-footer > span { max-width: 230px; color: var(--text-secondary); font-size: .76rem; line-height: 1.4; }
 .contacts-list-card .privacy-callout { margin-top: 1rem; }
 .emergency-contacts-list { display: grid; gap: .7rem; margin-top: 1rem; }
-.emergency-contact-card { display: flex; align-items: center; justify-content: space-between; gap: .9rem; padding: .9rem; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--bg-primary); }
+.emergency-contact-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .9rem; padding: .9rem; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--bg-primary); }
+.contact-link-controls { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; align-items: center; }
+.contact-link-controls label { grid-column: 1 / -1; }
+.contact-link-controls .btn { padding: .48rem .65rem; font-size: .78rem; }
+#retrySosLocationBtn[hidden] { display: none; }
 .emergency-contact-info { min-width: 0; }
 .emergency-contact-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .emergency-contact-heading strong { color: var(--text-primary); }
@@ -764,6 +769,7 @@ html[data-theme="dark"] .icon-btn {
     .emergency-contact-card { align-items: flex-start; flex-direction: column; }
     .emergency-contact-actions { width: 100%; }
     .emergency-contact-actions .btn { flex: 1; }
+    .contact-link-controls { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {

@@ -116,7 +116,7 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - `POST /api/journeys`, açık kullanıcı eylemiyle 12 saate kadar süren, rastgele paylaşım tokenı kullanan canlı yolculuk başlatır. Yalnızca token özeti veritabanında tutulur. `PATCH /api/journeys/:id/location`, `PATCH /api/journeys/:id/check-in`, `DELETE /api/journeys/:id` ve `GET /api/journeys/share/:token` konum güncelleme, varış, paylaşımı durdurma ve uygulamasız izleme akışını sağlar. Check-in veya sona erme anında koordinat ve pil bilgisi silinir; eski yolculuk kayıtları 30 gün sonra temizlenir.
 - `GET /api/maps/risk`, son 30 gündeki topluluk bildirimlerini saat dilimine ve saat yakınlığına göre ağırlıklandırır. Alan haritada yalnızca en az üç farklı hesaptan bildirim varsa gösterilir; bu bilgi güvenlik ölçümü veya garantisi değildir. Bildirimler 90 gün sonra silinir.
 - `POST /api/reports`, aydınlatma, ıssızlık, yol tehlikesi gibi konum bildirimlerini kaydeder ve hesap başına saatte üç bildirimle sınırlar.
-- `POST /api/sos/trigger`, düğme, sallama veya sesle oluşturulan SOS kayıtlarını `sos_logs` tablosuna yazar ve SheWay içindeki arkadaşlara/bağlı kişilere bildirim oluşturur. Acil servisi veya SMS'i otomatik aramaz.
+- `POST /api/sos/trigger`, düğme, sallama veya sesle oluşturulan SOS kayıtlarını `sos_logs` tablosuna yazar ve acil durum kişileriyle eşleştirilmiş SheWay hesaplarına bildirim oluşturur. Güncel konum alınırsa bağlantı ayrıca bildirilir. Acil servisi veya SMS'i otomatik aramaz.
 - `PUT /api/friend-status` ve `GET /api/friend-statuses`, süresi dolan güven çemberi durumlarını yalnızca kabul edilmiş arkadaşlara gösterir. `GET /api/notifications` ve `POST /api/notifications/read`, uygulama içi bildirimleri listeler ve okundu işaretler.
 - `GET /api/maps/places?latitude=...&longitude=...&radius=1200`, oturum açmış kullanıcı için hastane/klinik, karakol, eczane, cami ve işletme kayıtlarını bölgesel OpenStreetMap Overpass API'den getirir. Sorgu koordinatları SheWay sunucusu üzerinden servise iletilir; veritabanına yazılmaz. OSM kayıtlarının doğruluğu ve güncelliği garanti edilmez. İşletme saatleri doğrulanamıyorsa açık/kapalı durumu bilinmiyor gösterilir.
 - `GET /api/auth/me`, etkin oturumu doğrular; `POST /api/auth/logout` oturum çerezini siler.
@@ -128,6 +128,8 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - `POST /api/emergency/trigger`, şu an isteği kalıcı olarak kaydetmez; yalnızca yanıt oluşturur.
 
 Mesajlaşma geçmişi uygulama içinde saklanır; kullanıcıların cihazına anlık push bildirimi gönderilmez.
+
+Acil durum kişisinin kartında kabul edilmiş bir SheWay arkadaşıyla hesap eşleştirmesi yapılabilir. Eşleştirme yapılmayan kişiler için Acil Destek ekranından SMS alıcısı seçilip mesaj taslağı açılır. SMS gönderimini cihazda kullanıcı onaylar.
 
 Sunucu ile aynı adreste açılan panel, mesaj değişikliklerini Socket.IO üzerinden algılar ve sohbet listesini yeniler. Ayrı bir geliştirme adresinde veya bağlantı kesildiğinde panel açıkken liste 15 saniyede bir yenilenir. Acil Destek ekranındaki geçmiş bölümü son 30 SOS kaydının zamanını, tetikleme türünü ve durumunu gösterir.
 

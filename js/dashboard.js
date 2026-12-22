@@ -113,7 +113,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             result.notifications.forEach((notification) => {
                 const item = document.createElement('div');
                 item.className = 'notification-item';
-                item.textContent = notification.notificationText;
+                const text = notification.notificationText;
+                const locationLink = text.match(/https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/);
+                if (locationLink) {
+                    item.append(document.createTextNode(text.replace(locationLink[0], '')));
+                    const link = document.createElement('a');
+                    link.href = locationLink[0];
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    link.textContent = 'Konumu aç';
+                    item.appendChild(link);
+                } else item.textContent = text;
                 const time = document.createElement('time');
                 time.dateTime = new Date(notification.createdAt).toISOString();
                 time.textContent = new Date(notification.createdAt).toLocaleString('tr-TR');
@@ -187,6 +197,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const targetView = document.getElementById(`view-${viewName}`);
         if (targetView) targetView.classList.add('active');
         if (viewName === 'emergency') loadSosHistory();
+        if (viewName === 'contacts') loadEmergencyContacts();
         if (viewName === 'map' || viewName === 'route') {
             window.requestAnimationFrame(() => maps.forEach((map) => map.invalidateSize()));
         }
@@ -1121,6 +1132,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (typeof window.io !== 'function') return;
                 messageSocket = window.io();
                 messageSocket.on('conversations:changed', syncMessages);
+                messageSocket.on('notifications:changed', loadNotifications);
                 messageSocket.on('connect', syncMessages);
             };
             document.head.appendChild(script);
@@ -1155,7 +1167,95 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sosBtn = document.getElementById('triggerSosBtn');
     const sosActivePanel = document.getElementById('sosActivePanel');
     const cancelSosBtn = document.getElementById('cancelSosBtn');
+    const sosSmsContact = document.getElementById('sosSmsContact');
+    const smsFallbackBtn = document.getElementById('smsFallbackBtn');
+    const retrySosLocationBtn = document.getElementById('retrySosLocationBtn');
     let activeSosId = null;
+    let activeSosPoint = null;
+    let sosCreating = false;
+    let sosAttempt = 0;
+
+    function getSosPosition() {
+        return new Promise((resolve) => {
+            if (!navigator.geolocation) { resolve(null); return; }
+            try {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => resolve([position.coords.latitude, position.coords.longitude]),
+                    () => resolve(null),
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            } catch { resolve(null); }
+        });
+    }
+
+    async function updateSosLocation(sosId, initialNotificationFailed = false, positionPromise = getSosPosition()) {
+        const feedback = document.getElementById('sosCoords');
+        retrySosLocationBtn.hidden = true;
+        feedback.textContent = 'SOS kaydedildi. Güncel konum alınıyor. 112 otomatik aranmadı.';
+        const point = await positionPromise;
+        if (activeSosId !== sosId) return;
+        if (!point) {
+            feedback.textContent = initialNotificationFailed
+                ? 'SOS kaydedildi ancak bildirim gönderilemedi ve konum alınamadı. 112 otomatik aranmadı.'
+                : 'SOS kaydedildi. Konum alınamadı. 112 otomatik aranmadı.';
+            retrySosLocationBtn.hidden = false;
+            return;
+        }
+        activeSosPoint = point;
+        try {
+            const result = await apiRequest(`/api/sos/${sosId}/location`, {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ latitude: point[0], longitude: point[1] })
+            });
+            feedback.textContent = result.notificationFailed
+                ? 'Konum kaydedildi ancak bildirim gönderilemedi. SMS ile paylaşabilirsin.'
+                : result.notifiedCount
+                ? 'SOS konumu kaydedildi ve bağlı acil kişilerine bildirildi. 112 otomatik aranmadı.'
+                : 'SOS konumu kaydedildi. SMS ile paylaşabilirsin. 112 otomatik aranmadı.';
+            loadSosHistory();
+        } catch {
+            feedback.textContent = 'SOS kaydedildi, konum sunucuya iletilemedi. SMS ile paylaşabilirsin.';
+            retrySosLocationBtn.hidden = false;
+        }
+    }
+    retrySosLocationBtn?.addEventListener('click', async () => {
+        if (activeSosId) { updateSosLocation(activeSosId); return; }
+        const attempt = sosAttempt;
+        const point = await getSosPosition();
+        if (attempt !== sosAttempt) return;
+        activeSosPoint = point;
+        document.getElementById('sosCoords').textContent = point
+            ? 'Konum alındı. SMS ile paylaşabilirsin. SOS sunucuya kaydedilmedi.'
+            : 'Konum alınamadı. SOS sunucuya kaydedilmedi.';
+        retrySosLocationBtn.hidden = Boolean(point);
+    });
+
+    async function loadSosSmsContacts() {
+        if (!sosSmsContact || !smsFallbackBtn) return;
+        sosSmsContact.disabled = true;
+        smsFallbackBtn.disabled = true;
+        try {
+            let contacts;
+            try {
+                contacts = (await apiRequest('/api/emergency-contacts')).contacts;
+            } catch {
+                contacts = JSON.parse(sessionStorage.getItem(`sheway.emergencyContacts.${currentUser.userId}`) || '[]');
+            }
+            contacts.sort((a, b) => a.priorityOrder - b.priorityOrder);
+            sosSmsContact.replaceChildren();
+            contacts.forEach((contact) => {
+                const option = document.createElement('option');
+                option.value = contact.phone;
+                option.textContent = `${contact.priorityOrder}. ${contact.contactName}`;
+                sosSmsContact.appendChild(option);
+            });
+            if (!contacts.length) sosSmsContact.add(new Option('Önce acil durum kişisi ekle', ''));
+            sosSmsContact.disabled = !contacts.length;
+            smsFallbackBtn.disabled = !contacts.length;
+        } catch (error) {
+            sosSmsContact.replaceChildren(new Option(error.message, ''));
+        }
+    }
 
     const sosHistoryList = document.getElementById('sosHistoryList');
     const refreshSosHistoryBtn = document.getElementById('refreshSosHistoryBtn');
@@ -1193,33 +1293,38 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function createSosRecord(triggerType) {
         const feedback = document.getElementById('sosCoords');
+        if (sosCreating || activeSosId) return;
+        sosCreating = true;
+        const attempt = ++sosAttempt;
+        activeSosPoint = null;
+        const positionPromise = getSosPosition().then((point) => {
+            if (attempt === sosAttempt) activeSosPoint = point;
+            return point;
+        });
+        if (sosBtn) sosBtn.disabled = true;
+        if (cancelSosBtn) cancelSosBtn.disabled = true;
         feedback.textContent = 'SOS kaydı oluşturuluyor…';
+        loadSosSmsContacts();
         try {
             const result = await apiRequest('/api/sos/trigger', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     triggerType,
-                    latitude: latestKnownPoint?.[0] ?? null,
-                    longitude: latestKnownPoint?.[1] ?? null
+                    latitude: null,
+                    longitude: null
                 })
             });
             activeSosId = result.sosId;
+            const sosId = activeSosId;
             loadSosHistory();
-            feedback.textContent = 'SOS kaydedildi ve SheWay içindeki güven çemberine bildirildi. 112 otomatik aranmadı; konum SMS ile ayrıca paylaşılabilir.';
-            if (latestKnownPoint) return;
-            navigator.geolocation?.getCurrentPosition(async (position) => {
-                latestKnownPoint = [position.coords.latitude, position.coords.longitude];
-                try {
-                    await apiRequest(`/api/sos/${activeSosId}/location`, {
-                        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ latitude: latestKnownPoint[0], longitude: latestKnownPoint[1] })
-                    });
-                    feedback.textContent = `SOS konumu kaydedildi: ${latestKnownPoint[0].toFixed(4)}, ${latestKnownPoint[1].toFixed(4)}. 112 otomatik aranmadı.`;
-                    loadSosHistory();
-                } catch { /* İlk SOS kaydı korunur; konum güncellenemeyebilir. */ }
-            }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+            updateSosLocation(sosId, result.notificationFailed, positionPromise);
         } catch (error) {
-            feedback.textContent = error.message;
+            feedback.textContent = `${error.message} SOS sunucuya kaydedilmedi. SMS yedeğini kullanabilirsin.`;
+            retrySosLocationBtn.hidden = false;
+            if (sosBtn) sosBtn.disabled = false;
+        } finally {
+            sosCreating = false;
+            if (cancelSosBtn) cancelSosBtn.disabled = false;
         }
     }
 
@@ -1232,46 +1337,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (cancelSosBtn && sosActivePanel) {
         cancelSosBtn.addEventListener('click', async () => {
-            if (activeSosId) {
-                try { await apiRequest(`/api/sos/${activeSosId}/cancel`, { method: 'PATCH' }); } catch { /* Panel yine kapatılabilir. */ }
+            if (sosCreating) return;
+            cancelSosBtn.disabled = true;
+            try {
+                if (activeSosId) await apiRequest(`/api/sos/${activeSosId}/cancel`, { method: 'PATCH' });
+            } catch (error) {
+                document.getElementById('sosCoords').textContent = error.message;
+                cancelSosBtn.disabled = false;
+                return;
             }
             activeSosId = null;
+            activeSosPoint = null;
+            sosAttempt += 1;
+            if (sosBtn) sosBtn.disabled = false;
             sosActivePanel.style.display = 'none';
             loadSosHistory();
         });
     }
 
-    document.getElementById('smsFallbackBtn')?.addEventListener('click', async () => {
-        const button = document.getElementById('smsFallbackBtn');
-        button.disabled = true;
-        try {
-            let contacts;
-            try {
-                const result = await apiRequest('/api/emergency-contacts');
-                contacts = result.contacts;
-            } catch {
-                contacts = JSON.parse(sessionStorage.getItem(`sheway.emergencyContacts.${currentUser.userId}`) || '[]');
-            }
-            const contact = contacts.sort((a, b) => a.priorityOrder - b.priorityOrder)[0];
-            if (!contact) throw new Error('Önce Kişilerim bölümüne SMS alabilecek bir telefon numarası ekle.');
-            const openSms = (point) => {
-                const mapLink = point ? `https://maps.google.com/?q=${point[0]},${point[1]}` : 'Konum izni yok';
-                const message = `YARDIM! Konumumu paylaşmak istiyorum: ${mapLink}`;
-                const smsPhone = contact.phone.replace(/[^\d+]/g, '');
-                window.location.href = `sms:${smsPhone}?body=${encodeURIComponent(message)}`;
-            };
-            if (latestKnownPoint) openSms(latestKnownPoint);
-            else if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    (position) => openSms([position.coords.latitude, position.coords.longitude]),
-                    () => openSms(null), { enableHighAccuracy: true, timeout: 10000 }
-                );
-            } else openSms(null);
-        } catch (error) {
-            window.alert(error.message);
-        } finally {
-            button.disabled = false;
-        }
+    smsFallbackBtn?.addEventListener('click', () => {
+        const phone = sosSmsContact?.value.replace(/[^\d+]/g, '');
+        if (!phone) return;
+        smsFallbackBtn.disabled = true;
+        const point = activeSosPoint;
+        const mapLink = point ? `https://maps.google.com/?q=${point[0]},${point[1]}` : 'Konum alınamadı';
+        const message = `YARDIM! Konumumu paylaşmak istiyorum: ${mapLink}`;
+        window.location.href = `sms:${phone}?body=${encodeURIComponent(message)}`;
+        smsFallbackBtn.disabled = false;
     });
 
     const armShakeSosBtn = document.getElementById('armShakeSosBtn');
@@ -1437,6 +1529,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
+    let voiceRequested = false;
+    let voiceRestartTimer = null;
+
+    function stopVoiceListening() {
+        voiceRequested = false;
+        clearTimeout(voiceRestartTimer);
+        if (recognition) {
+            try { recognition.stop(); } catch { /* Dinleme zaten durmuş olabilir. */ }
+            recognition = null;
+        }
+        micStatusLabel.textContent = 'Mikrofon Kapalı';
+        startVoiceBtn.disabled = false;
+        stopVoiceBtn.disabled = true;
+    }
 
     let lastVoiceSosAt = 0;
     function triggerKeywordDetected(word, isSimulation = false) {
@@ -1445,7 +1551,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('detectedWordText').textContent = word;
         const item = document.createElement('li');
         item.textContent = `${new Date().toLocaleTimeString('tr-TR')} — "${word}" algılandı`;
+        if (isSimulation) item.textContent += ' (ekran testi)';
+        if (voiceHistoryList.firstElementChild?.textContent === 'Henüz kayıtlı algılama yok.') voiceHistoryList.replaceChildren();
         voiceHistoryList.prepend(item);
+        while (voiceHistoryList.children.length > 30) voiceHistoryList.lastElementChild.remove();
         if (!isSimulation && Date.now() - lastVoiceSosAt > 60000) {
             lastVoiceSosAt = Date.now();
             sosActivePanel.style.display = 'block';
@@ -1455,32 +1564,57 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (startVoiceBtn) {
         startVoiceBtn.addEventListener('click', () => {
-            micStatusLabel.textContent = 'Mikrofon Dinlemesi Aktif (İzin Verildi)';
-            if (SpeechRecognition) {
-                recognition = new SpeechRecognition();
-                recognition.lang = 'tr-TR';
-                recognition.continuous = true;
-                recognition.interimResults = true;
-                recognition.onresult = (event) => {
-                    const transcript = Array.from(event.results)
-                        .map((r) => r[0].transcript.toUpperCase())
-                        .join(' ');
+            if (!SpeechRecognition) {
+                micStatusLabel.textContent = 'Bu tarayıcı ses tanımayı desteklemiyor.';
+                return;
+            }
+            if (voiceRequested) return;
+            voiceRequested = true;
+            startVoiceBtn.disabled = true;
+            stopVoiceBtn.disabled = false;
+            micStatusLabel.textContent = 'Mikrofon izni bekleniyor…';
+            const session = new SpeechRecognition();
+            recognition = session;
+            session.lang = 'tr-TR';
+            session.continuous = true;
+            session.interimResults = false;
+            session.onstart = () => {
+                if (recognition === session) micStatusLabel.textContent = 'Dinleme aktif';
+            };
+            session.onresult = (event) => {
+                for (let index = event.resultIndex; index < event.results.length; index += 1) {
+                    if (!event.results[index].isFinal) continue;
+                    const transcript = event.results[index][0].transcript.toLocaleUpperCase('tr-TR');
                     if (transcript.includes('YARDIM')) triggerKeywordDetected('YARDIM');
                     if (transcript.includes('İMDAT') || transcript.includes('IMDAT')) triggerKeywordDetected('İMDAT');
-                };
-                try { recognition.start(); } catch (_) { }
+                }
+            };
+            session.onerror = (event) => {
+                if (recognition !== session) return;
+                if (event.error === 'not-allowed' || event.error === 'audio-capture' || event.error === 'service-not-allowed') {
+                    stopVoiceListening();
+                    micStatusLabel.textContent = 'Mikrofon izni veya ses tanıma hizmeti kullanılamıyor.';
+                }
+            };
+            session.onend = () => {
+                if (!voiceRequested || recognition !== session || document.hidden) return;
+                micStatusLabel.textContent = 'Dinleme yeniden başlatılıyor…';
+                voiceRestartTimer = setTimeout(() => {
+                    if (!voiceRequested || recognition !== session) return;
+                    try { session.start(); } catch { stopVoiceListening(); }
+                }, 700);
+            };
+            try { session.start(); } catch {
+                stopVoiceListening();
+                micStatusLabel.textContent = 'Sesli dinleme başlatılamadı.';
             }
         });
     }
 
     if (stopVoiceBtn) {
-        stopVoiceBtn.addEventListener('click', () => {
-            micStatusLabel.textContent = 'Mikrofon Kapalı';
-            if (recognition) {
-                try { recognition.stop(); } catch (_) { }
-            }
-        });
+        stopVoiceBtn.addEventListener('click', stopVoiceListening);
     }
+    document.addEventListener('visibilitychange', () => { if (document.hidden && voiceRequested) stopVoiceListening(); });
 
     const simKeywordBtn = document.getElementById('simulateKeywordBtn');
     if (simKeywordBtn) {
@@ -1582,6 +1716,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function loadEmergencyContacts() {
         try {
             const result = await apiRequest('/api/emergency-contacts');
+            const friendResult = await apiRequest('/api/friendships').catch(() => ({ friendships: [] }));
+            const friends = friendResult.friendships.filter((item) => item.status === 'accepted').map((item) =>
+                item.requesterId === currentUser.userId
+                    ? { id: item.addresseeId, name: item.addresseeFullName || item.addresseeUsername, username: item.addresseeUsername }
+                    : { id: item.requesterId, name: item.requesterFullName || item.requesterUsername, username: item.requesterUsername }
+            );
             sessionStorage.setItem(`sheway.emergencyContacts.${currentUser.userId}`, JSON.stringify(
                 result.contacts.map(({ contactName, phone, priorityOrder }) => ({ contactName, phone, priorityOrder }))
             ));
@@ -1647,6 +1787,42 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
                 actions.append(callButton, removeButton);
                 card.append(info, actions);
+                const linkControls = document.createElement('div');
+                linkControls.className = 'contact-link-controls';
+                const linkLabel = document.createElement('label');
+                linkLabel.className = 'field-label';
+                linkLabel.htmlFor = `contactLink-${contact.contactId}`;
+                linkLabel.textContent = 'SheWay hesabı';
+                const linkSelect = document.createElement('select');
+                linkSelect.id = linkLabel.htmlFor;
+                linkSelect.className = 'select-field';
+                linkSelect.add(new Option('Hesap bağlı değil', ''));
+                friends.forEach((friend) => linkSelect.add(new Option(`${friend.name} (@${friend.username})`, String(friend.id))));
+                if (contact.linkedUserId && !friends.some((friend) => friend.id === contact.linkedUserId)) {
+                    linkSelect.add(new Option('Bağlı hesap (arkadaş listesinde yok)', String(contact.linkedUserId)));
+                }
+                linkSelect.value = contact.linkedUserId ? String(contact.linkedUserId) : '';
+                const linkButton = document.createElement('button');
+                linkButton.type = 'button';
+                linkButton.className = 'btn btn-secondary';
+                linkButton.textContent = 'Eşleştirmeyi kaydet';
+                linkButton.addEventListener('click', async () => {
+                    linkButton.disabled = true;
+                    try {
+                        await apiRequest(`/api/emergency-contacts/${contact.contactId}/linked-account`, {
+                            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ linkedUserId: linkSelect.value ? Number(linkSelect.value) : null })
+                        });
+                        emergencyFeedback.className = 'feedback-box success';
+                        emergencyFeedback.textContent = 'Kişinin SheWay hesabı eşleştirmesi güncellendi.';
+                        await loadEmergencyContacts();
+                    } catch (error) {
+                        emergencyFeedback.className = 'feedback-box error';
+                        emergencyFeedback.textContent = error.message;
+                    } finally { linkButton.disabled = false; }
+                });
+                linkControls.append(linkLabel, linkSelect, linkButton);
+                card.appendChild(linkControls);
                 emergencyList.appendChild(card);
             });
         } catch (error) {

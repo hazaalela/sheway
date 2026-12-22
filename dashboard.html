@@ -384,7 +384,7 @@
                             <div id="emergencyContactsList" class="emergency-contacts-list" aria-live="polite">
                                 <div class="contacts-empty-state">Kişiler yükleniyor…</div>
                             </div>
-                            <div class="privacy-callout">SMS yedeği mesaj taslağını açar; gönderme işlemini telefonunda sen onaylarsın.</div>
+                            <div class="privacy-callout">Bir kişiyi SheWay arkadaşınla eşleştirirsen SOS bildirimi uygulama içinde iletilir. Diğer kişilerle konumu SMS taslağı üzerinden paylaşabilirsin.</div>
                         </section>
                     </div>
                 </section>
@@ -409,6 +409,7 @@
                             style="display:none;margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid #3F3E39;">
                             <h3>Konum Paylaşım Durumu</h3>
                             <p id="sosCoords" style="margin:0.35rem 0;">Konum alınıyor...</p>
+                            <button type="button" class="btn btn-secondary" id="retrySosLocationBtn" hidden>Konumu yeniden al</button>
                             <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:1rem;">
                                 <button type="button" class="btn btn-ivory" data-view="contacts">Acil Durum
                                     Kişilerim</button>
@@ -416,12 +417,14 @@
                                 <button type="button" class="btn btn-secondary" style="color:#FFF;"
                                     id="cancelSosBtn">İptal Et</button>
                             </div>
-                            <p style="font-size:0.78rem;color:#B8B4AC;margin-top:.6rem;">SMS yedeği kayıtlı ilk kişiye mesaj taslağı açar; gönder tuşuna sen basarsın.</p>
+                            <p style="font-size:0.78rem;color:#B8B4AC;margin-top:.6rem;">SMS yedeği seçtiğin kişi için mesaj taslağı açar. Gönder tuşuna telefonunda sen basarsın.</p>
                             <p style="font-size:0.8rem;color:#B8B4AC;margin-top:0.85rem;">
                                 Not: Bu arayüz konum ve kişi paylaşım akışını sunar; harici acil servis entegrasyonu
                                 olmadan otomatik çağrı garantisi vermez.
                             </p>
-                            <button type="button" class="btn btn-ivory" id="smsFallbackBtn">Konumu SMS ile paylaş</button>
+                            <label for="sosSmsContact" style="display:block;margin-top:.8rem;color:#FFF;">SMS alıcısı</label>
+                            <select class="select-field" id="sosSmsContact" disabled><option value="">Kişiler yükleniyor…</option></select>
+                            <button type="button" class="btn btn-ivory" id="smsFallbackBtn" disabled>Konumu SMS ile paylaş</button>
                         </div>
                     </div>
 
@@ -456,8 +459,7 @@
                             <p style="margin:0.35rem 0;">Algılanan kelime: <strong id="detectedWordText">YARDIM</strong>
                             </p>
                             <div style="display:flex;flex-wrap:wrap;gap:0.6rem;margin-top:0.75rem;">
-                                <button type="button" class="btn btn-ivory" data-view="contacts">Acil Kişilere
-                                    Bildir</button>
+                                <button type="button" class="btn btn-ivory" data-view="contacts">Acil kişileri yönet</button>
                                 <a href="tel:112" class="btn btn-danger">Acil Arama</a>
                                 <button type="button" class="btn btn-secondary" style="color:#FFF;"
                                     onclick="document.getElementById('voiceAlertBox').style.display='none'">Onayla /
@@ -474,8 +476,8 @@
                         </div>
 
                         <div class="privacy-callout">
-                            Mikrofon izni açıkça istendiğinde ve sen etkinleştirdiğinde çalışır. Ses kayıtları kalıcı
-                            olarak saklanmaz ve harici sunuculara yüklenmez; tarayıcı/cihaz desteği gerektirir.
+                            Dinleme yalnızca sen etkinleştirdiğinde çalışır. Tarayıcı ses tanıma için çevrimiçi
+                            bir hizmet kullanabilir. Destek ve izin durumu cihaza göre değişir.
                         </div>
                     </div>
 

@@ -1629,7 +1629,8 @@ app.get('/api/emergency-contacts', requireAuth, async (req, res) => {
       .input('userId', sql.Int, req.userId)
       .query(`
         SELECT emergency_contact_id AS contactId, contact_name AS contactName,
-               contact_phone AS phone, relationship, priority_order AS priorityOrder
+               contact_phone AS phone, relationship, priority_order AS priorityOrder,
+               linked_user_id AS linkedUserId
         FROM dbo.emergency_contacts
         WHERE owner_user_id = @userId
         ORDER BY priority_order, emergency_contact_id
@@ -1689,6 +1690,39 @@ app.post('/api/emergency-contacts', requireAuth, async (req, res) => {
   }
 });
 
+app.put('/api/emergency-contacts/:id/linked-account', requireAuth, async (req, res) => {
+  const contactId = Number(req.params.id);
+  const linkedUserId = req.body?.linkedUserId == null ? null : Number(req.body.linkedUserId);
+  if (!Number.isSafeInteger(contactId) || contactId < 1 ||
+      (linkedUserId !== null && (!Number.isSafeInteger(linkedUserId) || linkedUserId < 1))) {
+    return res.status(400).json({ error: 'Kişi bilgisi geçersiz.' });
+  }
+  try {
+    const pool = await getPool();
+    if (linkedUserId !== null) {
+      const friendship = await pool.request()
+        .input('userId', sql.Int, req.userId)
+        .input('linkedUserId', sql.Int, linkedUserId)
+        .query(`SELECT friendship_id FROM dbo.friendships
+                WHERE status = N'accepted' AND
+                ((requester_id = @userId AND addressee_id = @linkedUserId) OR
+                 (addressee_id = @userId AND requester_id = @linkedUserId))`);
+      if (!friendship.recordset.length) return res.status(400).json({ error: 'Yalnızca kabul edilmiş bir arkadaş bağlanabilir.' });
+    }
+    const result = await pool.request()
+      .input('contactId', sql.Int, contactId)
+      .input('userId', sql.Int, req.userId)
+      .input('linkedUserId', sql.Int, linkedUserId)
+      .query(`UPDATE dbo.emergency_contacts SET linked_user_id = @linkedUserId
+              WHERE emergency_contact_id = @contactId AND owner_user_id = @userId`);
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Acil durum kişisi bulunamadı.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Acil kişi hesabı bağlanamadı:', error.message);
+    return res.status(500).json({ error: 'Acil kişi hesabı güncellenemedi.' });
+  }
+});
+
 app.delete('/api/emergency-contacts/:id', requireAuth, async (req, res) => {
   const contactId = Number(req.params.id);
   if (!Number.isSafeInteger(contactId) || contactId < 1) {
@@ -1725,6 +1759,37 @@ app.get('/api/sos/history', requireAuth, async (req, res) => {
   }
 });
 
+async function notifySosCircle(pool, userId, latitude = null, longitude = null) {
+  const location = latitude !== null && longitude !== null
+    ? ' Konum https://maps.google.com/?q=' + latitude + ',' + longitude
+    : '';
+  const result = await pool.request()
+    .input('userId', sql.Int, userId)
+    .input('message', sql.NVarChar(500), ' SheWay üzerinden SOS uyarısı verdi.' + location)
+    .query(`
+      INSERT INTO dbo.notifications (user_id, notification_type, notification_text)
+      SELECT DISTINCT recipients.user_id, N'sos_alert', CONCAT(N'@', sender.username, @message)
+      FROM (
+        SELECT linked_user_id AS user_id FROM dbo.emergency_contacts
+        WHERE owner_user_id = @userId AND linked_user_id IS NOT NULL
+      ) AS recipients
+      CROSS JOIN dbo.users AS sender
+      WHERE sender.user_id = @userId
+    `);
+  return result.rowsAffected[0] || 0;
+}
+
+async function deliverSosNotification(pool, userId, latitude = null, longitude = null) {
+  try {
+    const notifiedCount = await notifySosCircle(pool, userId, latitude, longitude);
+    if (notifiedCount) io.emit('notifications:changed');
+    return { notifiedCount, notificationFailed: false };
+  } catch (error) {
+    console.error('SOS bildirimi gönderilemedi:', error.message);
+    return { notifiedCount: 0, notificationFailed: true };
+  }
+}
+
 app.post('/api/sos/trigger', requireAuth, async (req, res) => {
   const triggerType = req.body?.triggerType;
   const latitude = req.body?.latitude === null || req.body?.latitude === undefined ? null : Number(req.body.latitude);
@@ -1747,21 +1812,8 @@ app.post('/api/sos/trigger', requireAuth, async (req, res) => {
         OUTPUT INSERTED.sos_log_id AS sosId
         VALUES (@userId, @triggerType, @latitude, @longitude)
       `);
-    await pool.request()
-      .input('userId', sql.Int, req.userId)
-      .query(`
-        INSERT INTO dbo.notifications (user_id, notification_type, notification_text)
-        SELECT DISTINCT recipients.user_id, N'sos_alert', N'Güven çemberindeki bir kullanıcı SheWay üzerinden acil yardım uyarısı verdi.'
-        FROM (
-          SELECT CASE WHEN requester_id = @userId THEN addressee_id ELSE requester_id END AS user_id
-          FROM dbo.friendships
-          WHERE status = N'accepted' AND (requester_id = @userId OR addressee_id = @userId)
-          UNION
-          SELECT linked_user_id AS user_id FROM dbo.emergency_contacts
-          WHERE owner_user_id = @userId AND linked_user_id IS NOT NULL
-        ) AS recipients
-      `);
-    return res.status(201).json({ ok: true, sosId: result.recordset[0].sosId, notifiedInApp: true });
+    const notification = await deliverSosNotification(pool, req.userId, latitude, longitude);
+    return res.status(201).json({ ok: true, sosId: result.recordset[0].sosId, ...notification });
   } catch (error) {
     console.error('SOS kaydı oluşturulamadı:', error.message);
     return res.status(500).json({ error: 'SOS kaydedilemedi. Acil servis otomatik aranmadı.' });
@@ -1785,9 +1837,10 @@ app.patch('/api/sos/:id/location', requireAuth, async (req, res) => {
       .input('latitude', sql.Decimal(9, 6), latitude)
       .input('longitude', sql.Decimal(9, 6), longitude)
       .query(`UPDATE dbo.sos_logs SET latitude = @latitude, longitude = @longitude
-              WHERE sos_log_id = @sosId AND user_id = @userId AND status = N'active'`);
+              WHERE sos_log_id = @sosId AND user_id = @userId AND status = N'active' AND latitude IS NULL`);
     if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Etkin SOS kaydı bulunamadı.' });
-    return res.json({ ok: true });
+    const notification = await deliverSosNotification(pool, req.userId, latitude, longitude);
+    return res.json({ ok: true, ...notification });
   } catch (error) {
     console.error('SOS konumu kaydedilemedi:', error.message);
     return res.status(500).json({ error: 'SOS konumu güncellenemedi.' });
