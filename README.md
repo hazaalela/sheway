@@ -129,6 +129,8 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 
 Mesajlaşma geçmişi uygulama içinde saklanır; kullanıcıların cihazına anlık push bildirimi gönderilmez.
 
+4. hafta için kontrollü işlev kontrolü `npm run check:week4` komutuyla çalıştırılır. Bu kontrol sahte API, konum ve mikrofon yanıtları kullanır. Socket.IO olaylarını geçici bir yerel bağlantıda doğrular. Gerçek SMS göndermez ve SQL kayıtlarını değiştirmez.
+
 Acil durum kişisinin kartında kabul edilmiş bir SheWay arkadaşıyla hesap eşleştirmesi yapılabilir. Eşleştirme yapılmayan kişiler için Acil Destek ekranından SMS alıcısı seçilip mesaj taslağı açılır. SMS gönderimini cihazda kullanıcı onaylar.
 
 Sunucu ile aynı adreste açılan panel, mesaj değişikliklerini Socket.IO üzerinden algılar ve sohbet listesini yeniler. Ayrı bir geliştirme adresinde veya bağlantı kesildiğinde panel açıkken liste 15 saniyede bir yenilenir. Acil Destek ekranındaki geçmiş bölümü son 30 SOS kaydının zamanını, tetikleme türünü ve durumunu gösterir.

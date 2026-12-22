@@ -8,6 +8,7 @@
     "smoke:auth": "node scripts/auth-smoke.js",
     "smoke:week2": "node scripts/friends-contacts-smoke.js",
     "smoke:route": "node scripts/route-smoke.js",
+    "check:week4": "node scripts/week4-functional-check.js",
     "start": "node server.js"
   },
   "keywords": [],
@@ -24,5 +25,8 @@
     "mssql": "^12.8.4",
     "nodemailer": "^10.6.4",
     "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
   }
 }
