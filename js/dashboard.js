@@ -186,6 +186,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         views.forEach((v) => v.classList.remove('active'));
         const targetView = document.getElementById(`view-${viewName}`);
         if (targetView) targetView.classList.add('active');
+        if (viewName === 'emergency') loadSosHistory();
         if (viewName === 'map' || viewName === 'route') {
             window.requestAnimationFrame(() => maps.forEach((map) => map.invalidateSize()));
         }
@@ -1090,6 +1091,43 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (chatForm && chatInput && chatMessages) {
         refreshConversations().catch((error) => { conversationsList.textContent = error.message; });
+        let messageSocket = null;
+        let refreshingMessages = false;
+        let refreshPending = false;
+        async function syncMessages() {
+            if (document.hidden) return;
+            if (refreshingMessages) { refreshPending = true; return; }
+            refreshingMessages = true;
+            try {
+                await refreshConversations();
+                if (selectedConversationId && document.getElementById('view-messages').classList.contains('active')) {
+                    await loadConversation(selectedConversationId);
+                }
+            } catch (error) {
+                conversationsList.textContent = error.message;
+            } finally {
+                refreshingMessages = false;
+                if (refreshPending) {
+                    refreshPending = false;
+                    syncMessages();
+                }
+            }
+        }
+        const socketUrl = new URL(window.shewayApiUrl('/socket.io/socket.io.js'), window.location.href);
+        if (socketUrl.origin === window.location.origin) {
+            const script = document.createElement('script');
+            script.src = socketUrl.href;
+            script.onload = () => {
+                if (typeof window.io !== 'function') return;
+                messageSocket = window.io();
+                messageSocket.on('conversations:changed', syncMessages);
+                messageSocket.on('connect', syncMessages);
+            };
+            document.head.appendChild(script);
+        }
+        // Ayrı bir geliştirme adresinde veya bağlantı kesildiğinde listeyi aralıklarla yenile.
+        window.setInterval(() => { if (!messageSocket?.connected) syncMessages(); }, 15000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) syncMessages(); });
         document.getElementById('conversationSearchInput')?.addEventListener('input', renderConversationList);
         chatForm.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -1119,6 +1157,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     const cancelSosBtn = document.getElementById('cancelSosBtn');
     let activeSosId = null;
 
+    const sosHistoryList = document.getElementById('sosHistoryList');
+    const refreshSosHistoryBtn = document.getElementById('refreshSosHistoryBtn');
+    async function loadSosHistory() {
+        if (!sosHistoryList) return;
+        sosHistoryList.textContent = 'Geçmiş yükleniyor…';
+        if (refreshSosHistoryBtn) refreshSosHistoryBtn.disabled = true;
+        try {
+            const result = await apiRequest('/api/sos/history');
+            sosHistoryList.replaceChildren();
+            if (!result.history.length) {
+                sosHistoryList.textContent = 'Henüz acil durum kaydın yok.';
+                return;
+            }
+            const triggers = { button: 'Yardım Et düğmesi', shake: 'Sallama', voice: 'Sesli algılama' };
+            const statuses = { active: 'Etkin', cancelled: 'İptal edildi', resolved: 'Sonlandırıldı' };
+            result.history.forEach((entry) => {
+                const card = document.createElement('article');
+                card.className = 'sos-history-item';
+                const title = document.createElement('strong');
+                title.textContent = `${triggers[entry.triggerType] || 'SOS'} · ${statuses[entry.status] || entry.status}`;
+                const details = document.createElement('p');
+                const date = new Date(entry.triggeredAt).toLocaleString('tr-TR');
+                details.textContent = `${date} · ${entry.latitude == null || entry.longitude == null ? 'Konum kaydı yok' : 'Konum kaydedildi'}`;
+                card.append(title, details);
+                sosHistoryList.appendChild(card);
+            });
+        } catch (error) {
+            sosHistoryList.textContent = error.message;
+        } finally {
+            if (refreshSosHistoryBtn) refreshSosHistoryBtn.disabled = false;
+        }
+    }
+    refreshSosHistoryBtn?.addEventListener('click', loadSosHistory);
+
     async function createSosRecord(triggerType) {
         const feedback = document.getElementById('sosCoords');
         feedback.textContent = 'SOS kaydı oluşturuluyor…';
@@ -1132,6 +1204,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 })
             });
             activeSosId = result.sosId;
+            loadSosHistory();
             feedback.textContent = 'SOS kaydedildi ve SheWay içindeki güven çemberine bildirildi. 112 otomatik aranmadı; konum SMS ile ayrıca paylaşılabilir.';
             if (latestKnownPoint) return;
             navigator.geolocation?.getCurrentPosition(async (position) => {
@@ -1142,6 +1215,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         body: JSON.stringify({ latitude: latestKnownPoint[0], longitude: latestKnownPoint[1] })
                     });
                     feedback.textContent = `SOS konumu kaydedildi: ${latestKnownPoint[0].toFixed(4)}, ${latestKnownPoint[1].toFixed(4)}. 112 otomatik aranmadı.`;
+                    loadSosHistory();
                 } catch { /* İlk SOS kaydı korunur; konum güncellenemeyebilir. */ }
             }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
         } catch (error) {
@@ -1163,6 +1237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             activeSosId = null;
             sosActivePanel.style.display = 'none';
+            loadSosHistory();
         });
     }
 

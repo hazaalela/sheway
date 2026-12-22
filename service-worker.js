@@ -1,4 +1,4 @@
-const SHEWAY_CACHE = 'sheway-shell-v2';
+const SHEWAY_CACHE = 'sheway-shell-v3';
 const SHEWAY_SHELL = [
   './', './index.html', './auth.html', './dashboard.html', './shared-trip.html',
   './css/theme.css', './css/landing.css', './css/auth.css', './css/dashboard.css', './css/shared-trip.css',
@@ -27,6 +27,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(event.request.url);
+  if (requestUrl.pathname.includes('/socket.io/')) return;
   const isLeafletAsset = requestUrl.hostname === 'cdn.jsdelivr.net'
     && requestUrl.pathname.startsWith('/npm/leaflet@1.9.4/dist/leaflet.');
   if (event.request.method !== 'GET' || (requestUrl.origin !== self.location.origin && !isLeafletAsset)

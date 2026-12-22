@@ -22,6 +22,7 @@
     "jsonwebtoken": "^9.0.3",
     "msnodesqlv8": "^6.3.0",
     "mssql": "^12.8.4",
-    "nodemailer": "^10.6.4"
+    "nodemailer": "^10.6.4",
+    "socket.io": "^4.8.4"
   }
 }

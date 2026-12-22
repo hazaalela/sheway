@@ -1,6 +1,8 @@
 require('dotenv').config();
 
 const express = require('express');
+const { createServer } = require('node:http');
+const { Server } = require('socket.io');
 const dns = require('node:dns');
 const path = require('path');
 const crypto = require('node:crypto');
@@ -11,6 +13,8 @@ const { sql, getPool, checkDatabaseConnection } = require('./db');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('./mailer');
 
 const app = express();
+const httpServer = createServer(app);
+const io = new Server(httpServer);
 // Bu çalışma ortamında dış servislerin IPv6 rotası zaman aşımına uğrayabiliyor.
 dns.setDefaultResultOrder('ipv4first');
 const PORT = process.env.PORT || 3000;
@@ -1598,6 +1602,7 @@ app.post('/api/messages', requireAuth, async (req, res) => {
               OUTPUT INSERTED.message_id AS messageId, INSERTED.sent_at AS sentAt
               VALUES (@conversationId, @senderId, @messageText)`);
     await transaction.commit();
+    io.emit('conversations:changed');
     return res.status(201).json({
       conversationId,
       otherUser: { username: recipient.username, fullName: recipient.fullName },
@@ -1700,6 +1705,23 @@ app.delete('/api/emergency-contacts/:id', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Acil durum kişisi silinemedi:', error.message);
     return res.status(500).json({ error: 'Acil durum kişisi silinemedi.' });
+  }
+});
+
+app.get('/api/sos/history', requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request()
+      .input('userId', sql.Int, req.userId)
+      .query(`SELECT TOP (30) sos_log_id AS sosId, trigger_type AS triggerType,
+                     status, triggered_at AS triggeredAt, resolved_at AS resolvedAt,
+                     latitude, longitude
+              FROM dbo.sos_logs WHERE user_id = @userId
+              ORDER BY triggered_at DESC, sos_log_id DESC`);
+    return res.json({ history: result.recordset });
+  } catch (error) {
+    console.error('SOS geçmişi yüklenemedi:', error.message);
+    return res.status(500).json({ error: 'Acil durum geçmişi yüklenemedi.' });
   }
 });
 
@@ -1861,7 +1883,7 @@ async function cleanTemporaryLocationData() {
   }
 }
 
-app.listen(PORT, () => {
+httpServer.listen(PORT, () => {
   console.log(`SheWay çalışıyor: http://localhost:${PORT}`);
   cleanTemporaryLocationData();
   const cleanupTimer = setInterval(cleanTemporaryLocationData, 15 * 60 * 1000);

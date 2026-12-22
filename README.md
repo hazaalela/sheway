@@ -129,6 +129,8 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 
 Mesajlaşma geçmişi uygulama içinde saklanır; kullanıcıların cihazına anlık push bildirimi gönderilmez.
 
+Sunucu ile aynı adreste açılan panel, mesaj değişikliklerini Socket.IO üzerinden algılar ve sohbet listesini yeniler. Ayrı bir geliştirme adresinde veya bağlantı kesildiğinde panel açıkken liste 15 saniyede bir yenilenir. Acil Destek ekranındaki geçmiş bölümü son 30 SOS kaydının zamanını, tetikleme türünü ve durumunu gösterir.
+
 ## Web sürümünün cihaz sınırları
 
 - Salla SOS, kullanıcı izin verip etkinleştirdikten sonra SheWay ekranı açıkken çalışabilir. Güç tuşu kombinasyonları ve kilitli ekran/arka plan tetiklemeleri web sayfasından alınamaz.
