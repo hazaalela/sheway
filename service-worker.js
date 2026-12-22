@@ -1,4 +1,4 @@
-const SHEWAY_CACHE = 'sheway-shell-v3';
+const SHEWAY_CACHE = 'sheway-shell-v4';
 const SHEWAY_SHELL = [
   './', './index.html', './auth.html', './dashboard.html', './shared-trip.html',
   './css/theme.css', './css/landing.css', './css/auth.css', './css/dashboard.css', './css/shared-trip.css',
