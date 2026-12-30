@@ -13,10 +13,27 @@ let createdA = false;
 let createdB = false;
 let pool;
 
+let csrfState = null;
+async function ensureCsrf() {
+  if (csrfState) return csrfState;
+  const res = await fetch(`${apiBase}/api/auth/csrf`);
+  const data = await res.json();
+  const cookie = res.headers.get('set-cookie')?.split(';', 1)[0];
+  csrfState = { token: data.csrfToken, cookie };
+  return csrfState;
+}
+
 async function send(path, { method = 'GET', body, cookie } = {}) {
   const headers = {};
+  const cookies = [];
+  if (cookie) cookies.push(cookie);
   if (body) headers['Content-Type'] = 'application/json';
-  if (cookie) headers.Cookie = cookie;
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) {
+    const csrf = await ensureCsrf();
+    headers['X-CSRF-Token'] = csrf.token;
+    if (csrf.cookie) cookies.push(csrf.cookie);
+  }
+  if (cookies.length) headers.Cookie = cookies.join('; ');
   return fetch(`${apiBase}${path}`, {
     method,
     headers,

@@ -21,10 +21,27 @@ async function parse(response, expected, label) {
   return response.json().catch(() => ({}));
 }
 
+let csrfState = null;
+async function ensureCsrf() {
+  if (csrfState) return csrfState;
+  const res = await fetch(`${apiBase}/api/auth/csrf`);
+  const data = await res.json();
+  const cookie = res.headers.get('set-cookie')?.split(';', 1)[0];
+  csrfState = { token: data.csrfToken, cookie };
+  return csrfState;
+}
+
 async function send(path, { method = 'GET', body, cookie, redirect, origin } = {}) {
   const headers = {};
+  const cookies = [];
+  if (cookie) cookies.push(cookie);
   if (body) headers['Content-Type'] = 'application/json';
-  if (cookie) headers.Cookie = cookie;
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) {
+    const csrf = await ensureCsrf();
+    headers['X-CSRF-Token'] = csrf.token;
+    if (csrf.cookie) cookies.push(csrf.cookie);
+  }
+  if (cookies.length) headers.Cookie = cookies.join('; ');
   if (origin) headers.Origin = origin;
   return fetch(`${apiBase}${path}`, {
     method,
@@ -53,7 +70,8 @@ async function run() {
     const registeredUser = await registerResponse.json();
     assert.equal(registeredUser.verificationRequired, true);
     assert.equal(registeredUser.emailSent, true, 'Geliştirme e-posta taşıması bağlantıyı üretmeli.');
-    assert.equal(registeredUser.emailDelivery, 'console');
+    const expectedDelivery = process.env.EMAIL_TRANSPORT || (process.env.NODE_ENV === 'production' ? 'smtp' : 'console');
+    assert.equal(registeredUser.emailDelivery, expectedDelivery);
     assert.equal(registeredUser.user.username, username);
 
     const unverifiedAccount = await pool.request()

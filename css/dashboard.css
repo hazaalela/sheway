@@ -196,6 +196,13 @@ html[data-theme="dark"] .chat-panel {
     border-color: var(--border-soft);
 }
 
+html[data-theme="dark"] .input-field:focus,
+html[data-theme="dark"] .select-field:focus {
+    background-color: var(--bg-secondary);
+    border-color: var(--accent-champagne);
+    color: var(--text-primary);
+}
+
 html[data-theme="dark"] .privacy-callout,
 html[data-theme="dark"] .place-result,
 html[data-theme="dark"] .settings-row,

@@ -35,7 +35,7 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
    sqlcmd -S '.\SQLEXPRESS' -E -i database\shewaydb.sql
    ```
 
-   Betik, `SheWayDB` veritabanını ve uygulamanın dokuz temel tablosunu oluşturur. Var olan tabloları silmez.
+   Betik, `SheWayDB` veritabanını ve uygulamanın 16 tablosunu oluşturur. Var olan tabloları silmez.
 
 4. Yerel bağlantı ayar dosyasını oluşturun:
 
@@ -125,7 +125,6 @@ SheWay, kadınların şehir içindeki yolculuklarında güvenli noktaları bulma
 - `GET /api/users/search`, oturum açmış kullanıcının kullanıcı adıyla kayıtlı hesapları arar.
 - `/api/friendships` arkadaşlık isteği gönderme, listeleme, kabul/ret ve kaldırma işlemlerini sunar.
 - `/api/emergency-contacts` kullanıcıya özel acil durum kişilerini ekler, listeler ve siler.
-- `POST /api/emergency/trigger`, şu an isteği kalıcı olarak kaydetmez; yalnızca yanıt oluşturur.
 
 Mesajlaşma geçmişi uygulama içinde saklanır; kullanıcıların cihazına anlık push bildirimi gönderilmez.
 

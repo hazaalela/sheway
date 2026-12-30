@@ -325,12 +325,28 @@ BEGIN
 END;
 GO
 
+IF COL_LENGTH(N'dbo.emergency_contacts', N'linked_user_id') IS NULL
+BEGIN
+    ALTER TABLE dbo.emergency_contacts ADD linked_user_id INT NULL;
+END;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_emergency_contacts_linked_user')
+BEGIN
+    ALTER TABLE dbo.emergency_contacts
+        ADD CONSTRAINT FK_emergency_contacts_linked_user FOREIGN KEY (linked_user_id) REFERENCES dbo.users(user_id);
+END;
+GO
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_friendships_addressee_status' AND object_id = OBJECT_ID(N'dbo.friendships'))
     CREATE INDEX IX_friendships_addressee_status ON dbo.friendships (addressee_id, status);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_messages_conversation_sent_at' AND object_id = OBJECT_ID(N'dbo.messages'))
     CREATE INDEX IX_messages_conversation_sent_at ON dbo.messages (conversation_id, sent_at);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_messages_sender_id' AND object_id = OBJECT_ID(N'dbo.messages'))
+    CREATE INDEX IX_messages_sender_id ON dbo.messages (sender_id);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_emergency_contacts_owner_priority' AND object_id = OBJECT_ID(N'dbo.emergency_contacts'))
     CREATE INDEX IX_emergency_contacts_owner_priority ON dbo.emergency_contacts (owner_user_id, priority_order);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_emergency_contacts_linked_user' AND object_id = OBJECT_ID(N'dbo.emergency_contacts'))
+    CREATE INDEX IX_emergency_contacts_linked_user ON dbo.emergency_contacts (linked_user_id) WHERE linked_user_id IS NOT NULL;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_safe_locations_category' AND object_id = OBJECT_ID(N'dbo.safe_locations'))
     CREATE INDEX IX_safe_locations_category ON dbo.safe_locations (category);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_emergency_alerts_user_created_at' AND object_id = OBJECT_ID(N'dbo.emergency_alerts'))

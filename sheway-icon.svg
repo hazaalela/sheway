@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SheWay">
+  <rect width="512" height="512" rx="112" fill="#252522"/>
+  <circle cx="256" cy="256" r="184" fill="none" stroke="#B39A76" stroke-width="10"/>
+  <text x="256" y="328" text-anchor="middle" fill="#F0EDE6" font-family="Georgia, 'Times New Roman', serif" font-size="236" font-weight="600">S</text>
+</svg>

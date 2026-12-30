@@ -1,9 +1,9 @@
-const SHEWAY_CACHE = 'sheway-shell-v5';
+const SHEWAY_CACHE = 'sheway-shell-v6';
 const SHEWAY_SHELL = [
-  './', './index.html', './auth.html', './dashboard.html', './shared-trip.html',
+  './', './index.html', './auth.html', './shared-trip.html',
   './css/theme.css', './css/landing.css', './css/auth.css', './css/dashboard.css', './css/shared-trip.css',
   './js/api-config.js', './js/auth.js', './js/dashboard.js', './js/landing.js', './js/shared-trip.js',
-  './manifest.webmanifest'
+  './sheway-icon.svg', './manifest.webmanifest'
 ];
 const THIRD_PARTY_ASSETS = [
   'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
@@ -31,12 +31,16 @@ self.addEventListener('fetch', (event) => {
   const isLeafletAsset = requestUrl.hostname === 'cdn.jsdelivr.net'
     && requestUrl.pathname.startsWith('/npm/leaflet@1.9.4/dist/leaflet.');
   if (event.request.method !== 'GET' || (requestUrl.origin !== self.location.origin && !isLeafletAsset)
-      || requestUrl.pathname.includes('/api/') || requestUrl.pathname.endsWith('/shared-trip.html')) return;
+      || requestUrl.pathname.includes('/api/')
+      || requestUrl.pathname.endsWith('/shared-trip.html')
+      || requestUrl.pathname.endsWith('/dashboard.html')) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(fetch(event.request).then((response) => {
-      const copy = response.clone();
-      caches.open(SHEWAY_CACHE).then((cache) => cache.put(event.request, copy));
+      if (response.ok && !response.redirected) {
+        const copy = response.clone();
+        caches.open(SHEWAY_CACHE).then((cache) => cache.put(event.request, copy));
+      }
       return response;
     }).catch(async () => {
       const cached = await caches.match(event.request);
@@ -47,7 +51,9 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(caches.match(event.request).then((cached) => {
     const network = fetch(event.request).then((response) => {
-      if (response.ok) caches.open(SHEWAY_CACHE).then((cache) => cache.put(event.request, response.clone()));
+      if (response.ok && !response.redirected) {
+        caches.open(SHEWAY_CACHE).then((cache) => cache.put(event.request, response.clone()));
+      }
       return response;
     });
     return cached || network;

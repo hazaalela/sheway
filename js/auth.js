@@ -132,7 +132,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const submitButton = loginForm.querySelector('[type="submit"]');
         submitButton.disabled = true;
         try {
-            await postJson('/api/auth/login', { email, password });
+            const rememberMe = Boolean(document.getElementById('rememberMe')?.checked);
+            await postJson('/api/auth/login', { email, password, rememberMe });
             showFeedback(loginFeedback, 'Giriş başarılı. Panele yönlendiriliyorsun…', 'success');
             window.setTimeout(() => window.location.replace('dashboard.html'), 500);
         } catch (error) {

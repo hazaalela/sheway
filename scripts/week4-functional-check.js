@@ -115,7 +115,8 @@ async function checkChatFlow() {
   };
   const context = {
     document, window, apiRequest, URL, Date, currentUser: { userId: 1 },
-    openView() {}, loadNotifications() {}
+    preferences: { readReceipts: true },
+    openView() {}, loadNotifications() {}, refreshFriendships() {}
   };
   vm.runInNewContext(
     "let selectedRecipient = null, selectedConversationId = null, conversations = [];" +

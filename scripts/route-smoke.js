@@ -27,9 +27,16 @@ async function run() {
       expiresIn: '5m'
     });
 
+    const csrfRes = await fetch(`${apiBase}/api/auth/csrf`);
+    const csrfData = await csrfRes.json();
+    const csrfCookie = csrfRes.headers.get('set-cookie')?.split(';', 1)[0] || '';
     const routeResponse = await fetch(`${apiBase}/api/maps/route`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: `sheway_token=${token}` },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfData.csrfToken,
+        Cookie: `sheway_token=${token}${csrfCookie ? `; ${csrfCookie}` : ''}`
+      },
       body: JSON.stringify({
         destination: 'Galata Kulesi, İstanbul',
         latitude: 41.0370,
@@ -45,7 +52,11 @@ async function run() {
 
     const invalidLocationResponse = await fetch(`${apiBase}/api/maps/route`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: `sheway_token=${token}` },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfData.csrfToken,
+        Cookie: `sheway_token=${token}${csrfCookie ? `; ${csrfCookie}` : ''}`
+      },
       body: JSON.stringify({ destination: 'Galata Kulesi, İstanbul', latitude: 91, longitude: 28.9 })
     });
     assert.equal(invalidLocationResponse.status, 400, 'Geçersiz koordinat reddedilmeli.');

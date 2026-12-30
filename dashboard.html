@@ -38,7 +38,7 @@
 
             <div class="sidebar-footer">
                 <div class="profile-mini" data-view="profile">
-                    <div class="avatar-circle">H</div>
+                    <div class="avatar-circle" id="sidebarAvatar">S</div>
                     <div>
                         <span class="profile-mini-name" id="currentUserName">SheWay kullanıcısı</span>
                         <span class="profile-mini-sub" id="currentUsername"></span>
@@ -78,7 +78,7 @@
                 <section class="view-section active" id="view-overview">
                     <div class="view-header">
                         <div>
-                            <h1>Merhaba, Hazal.</h1>
+                            <h1 id="overviewGreeting">Merhaba.</h1>
                             <p>Bugün nereye gitmek istersin?</p>
                         </div>
                     </div>
@@ -184,9 +184,12 @@
                         </div>
 
                         <div class="surface-card route-planner-card">
-                            <span class="eyebrow">VARIŞ NOKTASI</span>
+                            <span class="eyebrow">ROTA PLANLAYICI</span>
                             <form id="routeForm">
-                                <label class="field-label" for="routeDestinationInput">Gitmek istediğin yer</label>
+                                <label class="field-label" for="routeStartInput">Başlangıç noktası <span style="font-weight:400;color:var(--text-secondary);">(isteğe bağlı)</span></label>
+                                <input type="text" class="input-field" id="routeStartInput" maxlength="200"
+                                    placeholder="Boş bırakırsan cihaz konumun kullanılır" />
+                                <label class="field-label" for="routeDestinationInput" style="margin-top:0.65rem;">Gitmek istediğin yer</label>
                                 <input type="text" class="input-field" id="routeDestinationInput" maxlength="200"
                                     placeholder="Örn. Galata Kulesi, İstanbul" required />
                                 <button type="submit" class="btn btn-primary" id="calculateRouteBtn">
@@ -196,6 +199,8 @@
                             <div class="route-result-card" id="routeResult" hidden>
                                 <strong id="routeDestinationName"></strong>
                                 <div><span id="routeDistance"></span><span id="routeDuration"></span></div>
+                                <small id="routeStartSummary" style="display:block;margin-top:0.35rem;color:var(--text-secondary);"></small>
+                                <small id="routeSafetySummary" style="display:block;margin-top:0.2rem;color:var(--status-green);"></small>
                             </div>
                             <div class="journey-actions" id="journeyActions" hidden>
                                 <label><input type="checkbox" id="autoCheckInToggle" /> Varış noktasına yaklaşınca otomatik check-in yap</label>
@@ -447,7 +452,7 @@
                         <div style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:center;margin-bottom:1rem;">
                             <button type="button" class="btn btn-primary" id="startVoiceBtn">Dinlemeyi
                                 Etkinleştir</button>
-                            <button type="button" class="btn btn-secondary" id="stopVoiceBtn">Dinlemeyi Kapat</button>
+                            <button type="button" class="btn btn-secondary" id="stopVoiceBtn" disabled>Dinlemeyi Kapat</button>
                             <button type="button" class="btn btn-secondary" id="simulateKeywordBtn">Algılama Ekranını
                                 Test Et</button>
                             <span class="status-tag tag-unknown" id="micStatusLabel">Mikrofon Kapalı</span>
@@ -462,7 +467,7 @@
                                 <button type="button" class="btn btn-ivory" data-view="contacts">Acil kişileri yönet</button>
                                 <a href="tel:112" class="btn btn-danger">Acil Arama</a>
                                 <button type="button" class="btn btn-secondary" style="color:#FFF;"
-                                    onclick="document.getElementById('voiceAlertBox').style.display='none'">Onayla /
+                                    id="dismissVoiceAlertBtn">Onayla /
                                     Kapat</button>
                             </div>
                         </div>
@@ -632,8 +637,29 @@
                         <div class="settings-group"><span class="eyebrow">CİHAZ İZİNLERİ</span>
                           <div class="settings-row"><span><strong>Konum</strong><small id="locationPermissionStatus">İzin, harita veya rota kullanırken tarayıcıdan istenir.</small></span><button type="button" id="checkLocationPermissionBtn" class="btn btn-secondary">Durumu Kontrol Et</button></div>
                         </div>
-                        <div class="settings-actions"><a href="auth.html?mode=forgot" class="btn btn-secondary">Şifre Değiştir</a><button type="button" class="btn btn-secondary" id="logoutBtn">Çıkış Yap</button></div>
-                        <p class="settings-footnote">Tercihler bu cihazın tarayıcısında saklanır. Bildirimler ve çevrimiçi durum şu anda uygulama sunucusunda ayrıca kullanılmıyor.</p>
+                        <div class="settings-actions"><a href="auth.html?mode=forgot" class="btn btn-secondary">Şifre Yenileme Bağlantısı</a><button type="button" class="btn btn-secondary" id="exportAccountDataBtn">Verilerimi İndir (KVKK)</button><button type="button" class="btn btn-secondary" id="logoutBtn">Çıkış Yap</button></div>
+                        <details class="settings-group" style="margin-top:1rem;">
+                          <summary style="cursor:pointer;font-weight:600;">Şifremi Değiştir (Mevcut Oturum)</summary>
+                          <form id="changePasswordForm" style="display:grid;gap:0.6rem;margin-top:0.75rem;">
+                            <input type="password" id="currentPasswordInput" class="input-field" placeholder="Mevcut şifre" autocomplete="current-password" required />
+                            <input type="password" id="newPasswordInput" class="input-field" placeholder="Yeni şifre (en az 8 karakter)" autocomplete="new-password" required />
+                            <input type="password" id="newPasswordConfirmInput" class="input-field" placeholder="Yeni şifre tekrarı" autocomplete="new-password" required />
+                            <button type="submit" class="btn btn-primary" id="changePasswordBtn">Şifreyi Güncelle</button>
+                            <div id="changePasswordFeedback" class="feedback-box" role="status" aria-live="polite"></div>
+                          </form>
+                        </details>
+                        <details class="settings-group" style="margin-top:0.75rem;">
+                          <summary style="cursor:pointer;font-weight:600;color:var(--status-red);">Hesabımı Kalıcı Olarak Sil (KVKK)</summary>
+                          <form id="deleteAccountForm" style="display:grid;gap:0.6rem;margin-top:0.75rem;">
+                            <small>Bu işlem hesabını, profilini, mesajlarını, arkadaşlıklarını, acil durum kişilerini, SOS ve yolculuk kayıtlarını kalıcı olarak siler. Geri alınamaz.</small>
+                            <input type="password" id="deleteAccountPassword" class="input-field" placeholder="Mevcut şifren (Google hesabıysa boş bırak)" autocomplete="current-password" />
+                            <input type="email" id="deleteAccountEmail" class="input-field" placeholder="Google hesabıysa kayıtlı e-posta adresin" autocomplete="email" />
+                            <input type="text" id="deleteAccountConfirm" class="input-field" placeholder="Onaylamak için büyük harfle SIL yaz" required />
+                            <button type="submit" class="btn btn-danger" id="deleteAccountBtn">Hesabımı Kalıcı Sil</button>
+                            <div id="deleteAccountFeedback" class="feedback-box" role="status" aria-live="polite"></div>
+                          </form>
+                        </details>
+                        <p class="settings-footnote">Bildirimler, çevrimiçi durum ve okundu bilgisi tercihleri sunucuyla birlikte uygulanır. Tercihler bu cihazın tarayıcısında saklanır.</p>
                       </div>
                     </div>
                 </section>
@@ -664,11 +690,6 @@
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
     <script src="js/api-config.js"></script>
     <script src="js/dashboard.js"></script>
-    <script>
-        if ('serviceWorker' in navigator && window.isSecureContext) {
-            window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
-        }
-    </script>
 </body>
 
 </html>
